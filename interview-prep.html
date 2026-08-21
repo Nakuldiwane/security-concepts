@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Security architect interviews — STAR, and 40 questions to practise</title>
-<meta name="description" content="How a product-company security architect loop differs from a consulting one, how to build STAR stories that land with a product panel, and 40 practice questions across architecture judgement, system design, behavioural and domain depth.">
+<title>Security architect interviews — STAR, and 78 questions to practise</title>
+<meta name="description" content="How a product-company security architect loop differs from a consulting one, how to build STAR stories that land with a product panel, and 78 practice questions across architecture judgement, system design, behavioural, domain depth, and network and cloud depth.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="assets/style.css">
 <style>
@@ -33,19 +33,7 @@
 <div class="topbar"><div class="topbar-in">
   <a class="brand" href="index.html">Security Concepts</a>
   <div class="spacer"></div>
-  <nav>
-    <a href="iam.html">IAM</a>
-    <a href="zero-trust.html">Zero Trust</a>
-    <a href="stride.html">STRIDE</a>
-    <a href="tls-inspection.html">TLS</a>
-    <a href="rbac-abac.html">RBAC/ABAC</a>
-    <a href="k8s-admission.html">K8s</a>
-    <a href="sabsa-togaf.html">SABSA</a>
-    <a href="mcp-agent-auth.html">AI agents</a>
-    <a href="market.html">Market</a>
-    <a href="interview-prep.html">Interview prep</a>
-    <a href="resources.html">Resources</a>
-  </nav>
+  <nav></nav>
 </div></div>
 
 <div class="wrap">
@@ -55,7 +43,7 @@
   <h1>Interviewing as a security architect</h1>
   <p class="lede">
     Two loops that look similar and test opposite things, a way of building stories that survives
-    follow-up questions, and <span id="qTotal">40</span> questions to practise out loud.
+    follow-up questions, and <span id="qTotal">78</span> questions to practise out loud.
   </p>
 </header>
 
@@ -201,6 +189,10 @@ const ROUNDS = [
       ["You inherit a platform with five overlapping policy engines. How do you rationalise it?"],
       ["A product team wants support engineers to impersonate customers for debugging. Design it.",
        "Break-glass thinking: time-bound, approved, logged, visible to the customer, never the default path."],
+      ["Your pipeline produces forty findings per build and nobody reads them. What do you change?",
+       "Not a better dashboard. Reduce to what is blocking and actionable; everything else is noise wearing a badge."],
+      ["Would you block a build on a critical CVE with no available fix?",
+       "A block nobody can action teaches people to route around blocks. Say what you do instead of blocking."],
     ],
   },
   {
@@ -216,6 +208,10 @@ const ROUNDS = [
       ["Design a Zero Trust access architecture to replace a VPN for 5,000 remote employees. Phase it.",
        "Phasing is the answer they want. Nobody removes a VPN in one go."],
       ["Design the secrets management architecture for an organisation moving from VM monoliths to microservices. Build or buy?"],
+      ["Design the security controls for a CI/CD platform serving 300 engineers and 80 repositories. Which gates block, which only warn, and which one cannot be bypassed?",
+       "Separate advisory from enforcing out loud — it is the distinction the question is testing. See <a href='pipeline.html'>pipeline security</a>."],
+      ["An engineer needs to ship a fix during a live incident and the full pipeline takes twenty minutes. Design the exception path.",
+       "A control that leaves no honest fast path during an outage is a control that gets removed after one."],
     ],
   },
   {
@@ -265,6 +261,80 @@ const ROUNDS = [
        "Non-human identity, scoped tools, an audit trail, and one choke point rather than many. See <a href='mcp-agent-auth.html'>AI agent authorisation</a>."],
       ["TLS — Where does inspection break, and what do you do about pinned certificates?",
        "See <a href='tls-inspection.html'>TLS inspection</a>."],
+      ["DevSecOps — Which of your pipeline controls can be bypassed, and which cannot?",
+       "Everything in CI is advisory; admission is the only mandatory gate. See <a href='pipeline.html'>pipeline security</a>."],
+      ["DevSecOps — What does signing buy you that scanning does not?",
+       "If only the pipeline can sign, one signature check at admission transitively enforces every advisory check in CI."],
+      ["DevSecOps — SBOM, signature, provenance, SLSA level: what question does each one answer?",
+       "What is inside it, is it ours, how was it built, and how hard would it be to forge the first three."],
+      ["DevSecOps — A developer commits a cloud access key and removes it in the next commit. Are you finished?",
+       "No. It is in the history, every clone and possibly a CI log. Rotation is the only remediation; rewriting history is cleanup."],
+      ["DevSecOps — How do you stop the same policy giving different answers in CI and at admission?",
+       "One policy source, different runners. When the two disagree, engineers stop trusting both."],
+      ["DevSecOps — Your pipeline holds the signing key. What is your threat model for the pipeline itself?",
+       "You moved the trust rather than removed it. The build system is now tier zero: OIDC instead of long-lived keys, no self-approval on workflow changes, tamper-evident logs it cannot rewrite."],
+    ],
+  },
+  {
+    id: "e", tab: "E · Network & cloud", title: "Network and cloud depth",
+    blurb: "The round most candidates cannot go deep on, which makes it the cheapest place to differentiate. The failure mode is answering as an engineer rather than an architect — talk about blast radius, placement, failure modes and what you traded away, not about which menu the setting lives in. Each of these has an animated walkthrough on this site.",
+    qs: [
+      ["Firewall — Walk me through what a firewall does with a packet, in order.",
+       "Ingress and zone, session lookup, destination NAT, route lookup and egress zone, policy match, content inspection, source NAT. Narrating this fluently is an instant credibility marker. See <a href='firewall-policy.html'>firewall policy architecture</a>."],
+      ["Firewall — An inbound rule to a destination-NATted server does not match. Why?",
+       "Pre-NAT address, post-NAT zone. Written the intuitive way, the rule silently never matches."],
+      ["Firewall — You inherit 1,400 rules. Where do you start?",
+       "Not with the rules — with an explicit logged deny at the bottom, because until you can see what is dropped you are editing blind. Then hit counters and rule age."],
+      ["Firewall — How would you find a control that exists on paper but not in reality?",
+       "The shadowed rule. A deny with zero hits that should be busy. Config review and change records both show the control as present; only the hit counter tells the truth."],
+      ["Firewall — Why is an allow rule with no security profile worse than it looks?",
+       "Inspection only runs on permitted traffic, so it is a wide door with the scanner off — while the posture report says threat prevention is enabled."],
+      ["Firewall — Can you block an application on the first packet?",
+       "No. Identification can take several exchanges, so any design assuming first-packet application knowledge is unsound."],
+      ["Segmentation — Segment a flat /16 with 4,000 hosts and no documentation.",
+       "Flow collection across a full business cycle, macro-segmentation in parallel, group by observed dependency, monitor mode, enforce one group, default deny last. See <a href='segmentation.html'>segmentation</a>."],
+      ["Segmentation — We already use VXLAN. Are we segmented?",
+       "No. An overlay is transport; the segmentation lives in the policy above it."],
+      ["Segmentation — Why not micro-segment everything?",
+       "Operational cost and exception sprawl. Macro everywhere, micro where the asset justifies it — and name what cannot take an agent."],
+      ["Segmentation — You want all east-west traffic through a central firewall. What will I ask you?",
+       "What it is sized for. Internal traffic dwarfs internet-facing volume and is more latency-sensitive. The answer is hybrid, sized from flow data."],
+      ["IPS — Inline or out of band? Fail-open or fail-closed?",
+       "Per boundary, never one answer for the estate — and fail-closed is usually only defensible because there is a second device. See <a href='ips-ids.html'>IPS and IDS</a>."],
+      ["IPS — Why not enable every signature at block?",
+       "Base rates. A small false-positive rate against a large benign population buries the true positives, and people respond by bypassing the device."],
+      ["IPS — Most traffic is encrypted. What is your inspection strategy?",
+       "Three options, priced: decrypt and accept pinning breakage and privacy exclusions, move inspection to the endpoint, or use metadata — reputation, JA3/JA4, flow shape. Then say which traffic falls in each bucket."],
+      ["Load balancing — Where does TLS terminate, and what does that decide?",
+       "Every L7 control you own. Re-encryption by default; passthrough only where the app must own TLS, and record that those paths have no WAF. See <a href='load-balancing.html'>load balancing and TLS termination</a>."],
+      ["Load balancing — After termination every request appears to come from one IP. What broke?",
+       "Rate limiting, geo-blocking, allow-lists and audit logs. X-Forwarded-For must be overwritten at the edge, never appended, and read counting from the right."],
+      ["Load balancing — Health checks are green but a third of users get errors. Why?",
+       "A TCP or trivial HTTP check against an app that accepts connections and fails to serve. Then the inverse: a deep check on a shared dependency empties the whole pool at once."],
+      ["WAF — Your WAF has never blocked anything. Why?",
+       "Placement: in front of TLS termination or on a passthrough virtual server, parsing ciphertext. Or it has been in detection mode for two years. See <a href='waf.html'>WAF</a>."],
+      ["WAF — Can a WAF stop someone reading another customer's record by changing an ID?",
+       "No. Nothing is malformed, so there is no pattern to match, and schema validation bounds shape rather than entitlement. Authorisation is a subject-object relationship, not a property of the request."],
+      ["WAF — How would you protect our APIs?",
+       "Lead with the positive model: enforce the OpenAPI schema so unspecified input is rejected by default, with a negative rule set as the second layer. Then name what neither covers."],
+      ["WAF — A rule breaks the search box. What do you do?",
+       "Exclude that rule for that URI and parameter. Not globally, and not by lowering the site-wide threshold."],
+      ["DDoS — 400 Gbps against a 10 Gbps circuit. What do you do?",
+       "Nothing you own helps; the congestion is upstream. Always-on anycast with the origin hidden and ACL'd to provider ranges. See <a href='ddos.html'>DDoS defence</a>."],
+      ["DDoS — Our app falls over at 2,000 requests per second. Is that a DDoS problem?",
+       "No, a capacity and efficiency problem a modest attacker can trigger. Caching is a security control, and so is a query timeout."],
+      ["DDoS — We are behind a CDN, so are we safe?",
+       "Only if the origin cannot be reached directly. Certificate transparency logs, historical DNS and unproxied records leak origins constantly."],
+      ["Cloud — Security group or NACL, and which habits stop working?",
+       "SG for almost everything. No rule order, no deny action, and no cable to tap. The best answer mentions SG-to-SG rules as agentless micro-segmentation. See <a href='cloud-network.html'>cloud network security</a>."],
+      ["Cloud — A and B are peered, B and C are peered. Can A reach C?",
+       "No. Peering is non-transitive, and no route entry fixes it. A transit gateway solves it — and with one default route table it recreates a flat network."],
+      ["Cloud — An instance in a private subnet with no internet route. Can data still leave?",
+       "Yes, through a NAT gateway or endpoints, to any account's bucket, and flow logs show ordinary S3 traffic. Endpoint policies and name-based egress filtering are the answer."],
+      ["Cloud — How would you get an IPS into a cloud traffic path?",
+       "Route table, not cable. A transit gateway to an inspection VPC, or a managed firewall as the route target — and price the cross-VPC data transfer."],
+      ["Cloud — What do flow logs not tell you?",
+       "Payload, anything inside an encrypted session, and traffic that never crosses an ENI boundary."],
     ],
   },
 ];

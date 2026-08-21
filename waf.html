@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Web application firewall — Security Concepts</title>
+<meta name="description" content="Watch OWASP CRS anomaly scoring block an injection, over-block a legitimate request, and then completely miss an authorisation flaw. Negative versus positive security models, tuning, bots and API schema validation.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<style>
+  .req {
+    font-family: var(--mono); font-size: .7rem; line-height: 1.85;
+    background: var(--bg); border: 1px solid var(--line); border-radius: 9px;
+    padding: 10px 12px; color: var(--text-2); overflow-x: auto;
+  }
+  .req .m { color: #7dd3fc; }
+  .req .p { color: var(--text); }
+  .req .h { color: var(--text-3); }
+  .req mark { background: rgba(248,113,113,.28); color: #ffdede; border-radius: 3px; padding: 0 2px; }
+  .req mark.ok { background: rgba(74,222,128,.22); color: #bbf7d0; }
+  .req mark.wn { background: rgba(251,191,36,.22); color: #fde68a; }
+
+  .rules { margin-top: 12px; display: grid; gap: 4px; }
+  .rule {
+    display: flex; align-items: center; gap: 9px;
+    border: 1px solid var(--line); border-radius: 7px;
+    background: var(--bg-raise); padding: 6px 9px;
+    font: 600 .64rem var(--mono); color: var(--text-3);
+    opacity: .4; transition: all .3s var(--ease);
+  }
+  .rule .rid { color: #7dd3fc; flex: none; min-width: 62px; }
+  .rule .rd { flex: 1; font-weight: 500; }
+  .rule .rs { flex: none; font-weight: 700; }
+  .rule.fire { opacity: 1; border-color: var(--bad); background: rgba(248,113,113,.1); color: #fca5a5; }
+  .rule.fire .rs { color: var(--bad); }
+  .rule.fp { opacity: 1; border-color: var(--warn); background: rgba(251,191,36,.1); color: #fde68a; }
+  .rule.fp .rs { color: var(--warn); }
+  .rule.quiet { opacity: .3; }
+
+  .score {
+    display: flex; align-items: center; gap: 12px; margin-top: 12px;
+    font: 700 .72rem var(--mono); color: var(--text-3);
+  }
+  .score .bar { flex: 1; height: 8px; background: var(--bg-raise-2); border-radius: 99px; overflow: hidden; }
+  .score .bar i { display: block; height: 100%; width: 0; background: var(--ok); transition: width .45s var(--ease), background .3s; }
+  .score .bar i.over { background: var(--bad); }
+  .score .bar i.near { background: var(--warn); }
+  .score .val b { font-size: 1.1rem; }
+  .score .val b.over { color: var(--bad); }
+  .score .val b.near { color: var(--warn); }
+  .score .val b.under { color: var(--ok); }
+
+  .verdict {
+    margin-top: 12px; border-radius: 9px; padding: 10px 13px;
+    font: 640 .78rem var(--sans); border: 1px solid var(--line);
+    color: var(--text-3); background: var(--bg-raise); transition: all .3s var(--ease);
+  }
+  .verdict.block { border-color: var(--bad); background: rgba(248,113,113,.11); color: #fca5a5; }
+  .verdict.allow { border-color: var(--ok); background: rgba(74,222,128,.09); color: #a7f3c0; }
+  .verdict.miss  { border-color: var(--warn); background: rgba(251,191,36,.1); color: #fde68a; }
+  .verdict .sub { display: block; font: 400 .72rem var(--sans); color: var(--text-3); margin-top: 4px; }
+
+  @media (max-width: 700px) { .rule { flex-wrap: wrap; } .rule .rid { min-width: 0; } }
+</style>
+</head>
+<body>
+
+<div class="topbar"><div class="topbar-in">
+  <a class="brand" href="index.html">← Security Concepts</a>
+  <div class="spacer"></div>
+  <nav></nav>
+</div></div>
+
+<div class="wrap">
+
+<header class="page">
+  <div class="eyebrow" data-eyebrow></div>
+  <h1>Web application firewall</h1>
+  <p class="lede">
+    A WAF is the most over-promised control in the stack. It is genuinely good at one thing — buying you
+    time on a vulnerability you cannot patch yet — and structurally incapable of another, which is
+    anything that depends on knowing what a user is <em>allowed</em> to do. Knowing which is which is the
+    whole of the interview.
+  </p>
+</header>
+
+<div class="analogy">
+  <span class="tag">The analogy</span>
+  <p>
+    A <strong>clerk checking forms</strong> at a government counter. There are exactly two ways to give
+    that clerk instructions, and every WAF is one or the other.
+  </p>
+  <p>
+    <strong>"Reject any form containing these forbidden phrases."</strong> That is a
+    <em>negative</em> model — a blocklist. It is easy to start using, because you do not need to know
+    anything about the form. It is also permanently incomplete: you need a list of every bad thing anyone
+    might write, and a determined applicant simply rephrases.
+  </p>
+  <p>
+    <strong>"Box 4 must contain a date in this exact format, and nothing else."</strong> That is a
+    <em>positive</em> model — an allowlist. Enormously stronger, because anything unanticipated is
+    rejected by default rather than permitted by default. The catch is that you must know every box on
+    every form, and forms change.
+  </p>
+  <p>
+    And here is the limit that no amount of instruction fixes: the clerk can confirm your form is
+    perfectly filled in, and still have no idea whether <strong>you are entitled to the thing you are
+    requesting</strong>. A flawless form asking for someone else's records looks exactly like a flawless
+    form asking for your own.
+  </p>
+</div>
+
+<div class="stage-wrap">
+  <div class="scenarios" id="scenarios">
+    <button class="sc on" data-s="0">Injection, blocked</button>
+    <button class="sc" data-s="1">A false positive</button>
+    <button class="sc" data-s="2">The flaw it cannot see</button>
+  </div>
+
+  <div class="stage">
+    <div class="req" id="req"></div>
+
+    <div class="rules" id="rules"></div>
+
+    <div class="score">
+      <span>anomaly score</span>
+      <div class="bar"><i id="bar"></i></div>
+      <span class="val" id="scoreVal"><b class="under">0</b> / 5</span>
+    </div>
+
+    <div class="verdict" id="verdict">waiting</div>
+  </div>
+
+  <div class="controls">
+    <button class="btn primary" id="bPlay">Play</button>
+    <button class="btn" id="bPrev">Back</button>
+    <button class="btn" id="bNext">Step</button>
+    <button class="btn" id="bReset">Reset</button>
+    <div class="dots" id="dots"></div>
+  </div>
+
+  <div class="caption">
+    <div class="step-title" id="stepTitle">Ready</div>
+    <div class="step-body" id="stepBody"></div>
+  </div>
+</div>
+
+<h2>What is actually happening</h2>
+
+<p>
+  Modern rule sets do not block on a single rule match. The OWASP Core Rule Set assigns each matching rule
+  a severity score, adds them up per request, and blocks once the total crosses an inbound threshold —
+  five, by default. That design detail matters in practice, because it means <strong>a request can trip
+  three rules and still be allowed</strong>, and tuning is about scores and exclusions rather than simply
+  switching rules off.
+</p>
+
+<table>
+  <thead><tr><th></th><th>Negative model</th><th>Positive model</th></tr></thead>
+  <tbody>
+    <tr><td>Instruction</td><td>Block what looks malicious</td><td>Permit only what matches the specification</td></tr>
+    <tr><td>Unknown input is</td><td>Allowed</td><td>Rejected</td></tr>
+    <tr><td>Effort to deploy</td><td>Low — turn on CRS</td><td>High — you must describe every endpoint</td></tr>
+    <tr><td>Effort to maintain</td><td>Constant tuning against false positives</td><td>Changes when the API changes</td></tr>
+    <tr><td>Zero-day posture</td><td>Weak — unknown patterns pass</td><td><strong>Strong</strong> — unspecified input is rejected regardless of novelty</td></tr>
+    <tr><td>Where it is realistic</td><td>Anything, immediately</td><td>APIs with a schema, which is now most of them</td></tr>
+  </tbody>
+</table>
+
+<div class="callout info">
+  <span class="t">The answer that lands: schema validation is a positive-model WAF</span>
+  <p>
+    Positive security models used to be impractical because nobody could enumerate a large web
+    application's inputs. APIs changed that. If you have an OpenAPI or GraphQL schema, you already have a
+    machine-readable description of every endpoint, parameter, type and range — and enforcing it at the
+    gateway <em>is</em> a positive model.
+  </p>
+  <p>
+    So the strong answer to "how would you protect our APIs?" is not "put a WAF in front of them". It is
+    "enforce the schema, reject anything that does not conform, and use the negative rule set as a second
+    layer for the endpoints that have no schema yet."
+  </p>
+</div>
+
+<h3>What a WAF genuinely cannot do</h3>
+<p>
+  This is the part candidates skip, and it is the part that demonstrates seniority. A WAF inspects the
+  <em>shape</em> of a request. It has no model of your users, your data ownership, or your business rules.
+</p>
+<table>
+  <thead><tr><th>Vulnerability class</th><th>Why the WAF misses it</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><strong>Broken object-level authorisation</strong><br><span class="muted">IDOR / BOLA</span></td>
+      <td>Changing <code>order_id=8841</code> to <code>8842</code> produces a <em>perfectly valid</em> request. There is no malicious pattern, no malformed input, and no way to know the second order belongs to someone else without knowing who owns what.</td>
+    </tr>
+    <tr>
+      <td><strong>Broken authentication</strong></td>
+      <td>A weak token, a session that never expires, a password reset that does not verify the requester — all correctly formed traffic.</td>
+    </tr>
+    <tr>
+      <td><strong>Business logic abuse</strong></td>
+      <td>Applying a discount twice, negative quantities, ordering steps out of sequence. Every request is legal; the sequence is the attack.</td>
+    </tr>
+    <tr>
+      <td><strong>Race conditions</strong></td>
+      <td>Two individually valid requests arriving simultaneously. The WAF evaluates requests, not concurrency.</td>
+    </tr>
+    <tr>
+      <td><strong>Excessive data exposure</strong></td>
+      <td>The endpoint returns more fields than the client needs. The <em>request</em> is fine; the response design is the flaw.</td>
+    </tr>
+  </tbody>
+</table>
+<p>
+  Note that these are the top entries in the OWASP API Security Top Ten — which is to say the most common
+  serious API vulnerabilities are precisely the ones a WAF is architecturally unable to detect. The
+  correct framing: authorisation is an application concern, and the only durable fix is enforcing it in
+  the code, ideally at a single policy decision point. See <a href="rbac-abac.html">RBAC vs ABAC</a>.
+</p>
+
+<div class="callout ok">
+  <span class="t">So what is a WAF actually for?</span>
+  <p>
+    <strong>Virtual patching.</strong> A vulnerability is disclosed in a library you use, or your own
+    pen test finds an injection flaw. A code fix requires a release cycle — days at best, months for
+    something in a vendor product you do not control. A targeted WAF rule closes that specific path within
+    hours.
+  </p>
+  <p>
+    Framed that way it is a genuinely valuable, honest control: it compresses the exposure window. Framed
+    as "we have a WAF so we are protected", it is theatre, and the difference is entirely in whether there
+    is a code fix behind it with a date attached.
+  </p>
+</div>
+
+<h3>Deploying one without causing an outage</h3>
+<p>
+  A WAF in blocking mode with default rules on a real application will break something on day one. The
+  reason is the same base-rate problem as an <a href="ips-ids.html">IPS</a>: a large volume of legitimate
+  traffic against generic patterns produces false positives, and applications legitimately contain text
+  that looks like attacks.
+</p>
+<table>
+  <thead><tr><th>Phase</th><th>Action</th><th>Exit criterion</th></tr></thead>
+  <tbody>
+    <tr><td>1 · Detection only</td><td>Full CRS at a low paranoia level, logging only.</td><td>You have a list of every rule that fires on normal traffic.</td></tr>
+    <tr><td>2 · Tune with exclusions</td><td>Scope exclusions to specific rule, URI and parameter. Never disable a rule globally.</td><td>False-positive rate low enough that a block would be actionable.</td></tr>
+    <tr><td>3 · Block the unambiguous</td><td>Enable blocking for high-confidence categories — SQLi, command injection, traversal.</td><td>A full business cycle with no legitimate traffic blocked.</td></tr>
+    <tr><td>4 · Raise paranoia selectively</td><td>Higher paranoia levels on sensitive paths only — authentication, payment, admin.</td><td>Stable, with the extra noise confined to a small surface.</td></tr>
+    <tr><td>5 · Add positive rules</td><td>Schema validation on every endpoint that has a schema.</td><td>Unspecified input rejected by default.</td></tr>
+  </tbody>
+</table>
+
+<div class="callout warn">
+  <span class="t">Two traps in that table</span>
+  <p>
+    <strong>Global rule disablement.</strong> A rule that false-positives on one field gets switched off
+    for the entire site, and the coverage loss is invisible from then on. Exclusions must name the rule
+    <em>and</em> the location.
+  </p>
+  <p>
+    <strong>Detection mode forever.</strong> Phase 1 is comfortable — nothing breaks, dashboards look
+    busy, and there is always a reason to postpone blocking. A WAF that has been in detection mode for two
+    years is a logging product with a security budget.
+  </p>
+</div>
+
+<h3>Evasion, and why parsing is where WAFs actually fail</h3>
+<p>
+  Serious bypasses rarely defeat the pattern. They make the WAF and the application
+  <strong>parse the request differently</strong> — the same idea as IPS evasion, one layer up.
+</p>
+<table>
+  <thead><tr><th>Technique</th><th>The mismatch it creates</th></tr></thead>
+  <tbody>
+    <tr><td>Encoding layers</td><td>Double URL encoding, unicode, HTML entities. The WAF decodes once; the application decodes twice.</td></tr>
+    <tr><td>Parameter pollution</td><td><code>?id=1&amp;id=2</code>. The WAF inspects the first value, the platform uses the last — or concatenates them.</td></tr>
+    <tr><td>Content-type confusion</td><td>Payload sent as JSON while declaring a form content type, so the WAF never applies its JSON parser.</td></tr>
+    <tr><td>Chunked or oversized bodies</td><td>Many WAFs stop inspecting after a size limit. Padding a request past that limit skips inspection of the tail.</td></tr>
+    <tr><td>Request smuggling</td><td>Front end and back end disagree on where one request ends, so the back end sees a request the WAF never parsed at all.</td></tr>
+  </tbody>
+</table>
+<p>
+  The practical takeaways: know your WAF's body inspection limit and what it does when exceeded, ensure
+  the parser matches the framework's behaviour for duplicate parameters, and remember that the WAF must
+  sit <strong>after TLS termination</strong> or it parses nothing at all — see
+  <a href="load-balancing.html">load balancing and TLS termination</a>.
+</p>
+
+<h3>Bots are a different problem wearing the same hat</h3>
+<p>
+  Credential stuffing, scraping, inventory hoarding and card testing are not payload problems. Each
+  individual request is completely legitimate — a correctly formed login attempt is a correctly formed
+  login attempt. What is anomalous is <strong>volume, distribution and intent</strong>.
+</p>
+<table>
+  <thead><tr><th>Signal</th><th>Use</th></tr></thead>
+  <tbody>
+    <tr><td>Rate and velocity per identity</td><td>Per account and per IP. Depends entirely on having the real client address — see the X-Forwarded-For discussion on the load balancing page.</td></tr>
+    <tr><td>Client fingerprint</td><td>TLS fingerprint, header order and consistency. Automation tends not to look like the browser it claims to be.</td></tr>
+    <tr><td>Behavioural</td><td>No mouse movement, impossibly even timing, straight-line navigation to the endpoint.</td></tr>
+    <tr><td>Reputation</td><td>Known proxy, datacentre and residential-proxy ranges.</td></tr>
+    <tr><td>Proof of work or challenge</td><td>Raise the attacker's cost per attempt rather than trying to classify perfectly.</td></tr>
+  </tbody>
+</table>
+<p>
+  The architectural point: the durable defence against credential stuffing is not detection but
+  <strong>removing the value of the attempt</strong> — MFA, breached-password checks, and per-account rate
+  limiting. Bot management buys time and reduces noise; it does not fix an authentication design that
+  rewards a correct guess.
+</p>
+
+<h3>WAF, RASP, API gateway — what actually differs</h3>
+<table>
+  <thead><tr><th>Control</th><th>Sees</th><th>Strong at</th><th>Blind to</th></tr></thead>
+  <tbody>
+    <tr><td><strong>WAF</strong></td><td>HTTP requests, from outside the app</td><td>Injection, traversal, virtual patching, bots</td><td>Authorisation, business logic</td></tr>
+    <tr><td><strong>API gateway</strong></td><td>Requests plus the schema and the caller's token</td><td>Schema enforcement, authentication, quotas — a natural positive model</td><td>Object-level ownership inside the app's data</td></tr>
+    <tr><td><strong>RASP</strong></td><td>Runtime inside the application</td><td>Knows whether input actually reached a sink, so far fewer false positives</td><td>Needs an agent in the runtime; language and platform coupled</td></tr>
+    <tr><td><strong>API security platform</strong></td><td>Traffic over time, plus learned behaviour per token</td><td>Discovering shadow endpoints and spotting BOLA patterns statistically</td><td>Detects rather than prevents; still not authorisation</td></tr>
+  </tbody>
+</table>
+
+<h3>Product mapping</h3>
+<table>
+  <thead><tr><th>Product</th><th>Worth knowing</th></tr></thead>
+  <tbody>
+    <tr><td><strong>F5 Advanced WAF / ASM</strong></td><td>Strongest positive-model implementation of the traditional products — it can learn a policy from traffic and enforce parameter-level allowlists. Runs on the same device that terminates TLS.</td></tr>
+    <tr><td><strong>ModSecurity + OWASP CRS</strong></td><td>The reference implementation, and the vocabulary — anomaly scoring, paranoia levels, exclusions — that other products borrow.</td></tr>
+    <tr><td><strong>AWS WAF</strong></td><td>Web ACLs of managed and custom rule groups, attached to CloudFront, an ALB or API Gateway. Budgeted in capacity units, which constrains how many rules you can run.</td></tr>
+    <tr><td><strong>Azure Application Gateway WAF</strong></td><td>CRS-based, on the same appliance that does L7 balancing and TLS termination.</td></tr>
+    <tr><td><strong>Cloudflare / Akamai</strong></td><td>Edge WAF combined with <a href="ddos.html">DDoS absorption</a> and bot management. They terminate TLS, so they hold a certificate and become your first hop.</td></tr>
+  </tbody>
+</table>
+
+<h2>The interview angle</h2>
+
+<div class="callout ok">
+  <span class="t">"We are putting a WAF in front of our APIs. How would you approach it?"</span>
+  <p>
+    "For APIs I would lead with the positive model rather than the rule set, because we almost certainly
+    have OpenAPI definitions — enforcing the schema at the gateway rejects anything unspecified by
+    default, which covers novel input in a way a blocklist never will. Then CRS as a second layer for the
+    endpoints without a schema."
+  </p>
+  <p>
+    "On rollout, detection only first, then exclusions scoped to a specific rule, URI and parameter rather
+    than disabling rules globally, then blocking for the unambiguous categories. I would set a date for
+    turning blocking on, because detection mode is comfortable and permanent if you let it be."
+  </p>
+  <p>
+    "And I would be explicit about what this does not cover. The top items in the OWASP API list are
+    broken object-level authorisation and broken authentication, and a WAF cannot see either — changing an
+    order ID to someone else's is a perfectly well-formed request. Those need authorisation enforced in
+    the application, checked per object. The WAF's real job here is virtual patching: compressing the
+    window between a disclosure and the release that fixes it."
+  </p>
+</div>
+
+<div class="callout info">
+  <span class="t">Likely follow-ups</span>
+  <p>
+    <em>"Our WAF sees no attacks."</em> — Almost always placement: in front of TLS termination, or on a
+    passthrough virtual server, so it is parsing ciphertext.
+  </p>
+  <p>
+    <em>"A rule breaks the search box. What do you do?"</em> — Exclude that rule for that URI and
+    parameter. Not globally, and not by lowering the threshold for the whole site.
+  </p>
+  <p>
+    <em>"Does a WAF stop credential stuffing?"</em> — It raises the cost. The fix is MFA, breached-password
+    checks and per-account rate limiting, because every individual request is legitimate.
+  </p>
+  <p>
+    <em>"Can we skip fixing the code since the WAF blocks it?"</em> — No, and this is the question to have
+    a firm answer on. The WAF blocks the paths you anticipated, on the traffic it parses the same way the
+    app does. It is a compensating control with an expiry date, not a remediation.
+  </p>
+</div>
+
+<div class="prevnext" data-prevnext></div>
+
+<footer class="site">
+  Part of a security architecture study set. Rule IDs and scores follow OWASP CRS conventions and are
+  illustrative.
+</footer>
+
+</div>
+
+<script src="assets/app.js"></script>
+<script>
+const reqEl = document.getElementById('req');
+const rulesEl = document.getElementById('rules');
+const barEl = document.getElementById('bar');
+const scoreValEl = document.getElementById('scoreVal');
+const verdictEl = document.getElementById('verdict');
+
+const THRESHOLD = 5;
+
+function setReq(html) { reqEl.innerHTML = html; }
+
+function setRules(list) {
+  rulesEl.innerHTML = list.map((r, i) =>
+    `<div class="rule" data-i="${i}">
+       <span class="rid">${r[0]}</span>
+       <span class="rd">${r[1]}</span>
+       <span class="rs">+${r[2]}</span>
+     </div>`).join('');
+}
+function fire(i, cls) {
+  const el = rulesEl.querySelector(`.rule[data-i="${i}"]`);
+  if (el) el.className = 'rule ' + (cls || 'fire');
+}
+function quietAll() {
+  [...rulesEl.querySelectorAll('.rule')].forEach((e) => (e.className = 'rule quiet'));
+}
+
+function score(n) {
+  const pct = Math.min(100, (n / THRESHOLD) * 100);
+  const cls = n >= THRESHOLD ? 'over' : n >= THRESHOLD * 0.6 ? 'near' : '';
+  barEl.className = cls;
+  barEl.style.width = pct + '%';
+  scoreValEl.innerHTML = `<b class="${n >= THRESHOLD ? 'over' : n >= THRESHOLD * 0.6 ? 'near' : 'under'}">${n}</b> / ${THRESHOLD}`;
+}
+
+function verdict(cls, main, sub) {
+  verdictEl.className = 'verdict ' + cls;
+  verdictEl.innerHTML = main + (sub ? `<span class="sub">${sub}</span>` : '');
+}
+
+/* ---------------- requests ---------------- */
+const R_SQLI = `<span class="m">POST</span> <span class="p">/api/v1/login</span> HTTP/1.1
+<span class="h">Host:</span> shop.example.com
+<span class="h">Content-Type:</span> application/x-www-form-urlencoded
+
+user=admin&amp;pass=<mark>' OR 1=1 --</mark>`;
+
+const R_FP = `<span class="m">POST</span> <span class="p">/api/v1/tickets</span> HTTP/1.1
+<span class="h">Host:</span> support.example.com
+<span class="h">Content-Type:</span> application/json
+
+{ "subject": "DB error on export",
+  "body": "Query fails: <mark class="wn">SELECT * FROM orders WHERE id = 1 OR 1=1</mark>
+           — can someone check? Contact <mark class="wn">O'Brien</mark>." }`;
+
+const R_IDOR = `<span class="m">GET</span> <span class="p">/api/v1/orders/<mark class="ok">8842</mark></span> HTTP/1.1
+<span class="h">Host:</span> shop.example.com
+<span class="h">Authorization:</span> Bearer eyJhbGciOi… <span class="h">(valid, user 4417)</span>
+<span class="h">Accept:</span> application/json`;
+
+const RULES_SQLI = [
+  ['942100', 'SQL injection detected via libinjection', 5],
+  ['942190', 'Detects MSSQL code execution and information gathering', 4],
+  ['942260', 'Detects basic SQL authentication bypass attempts', 3],
+  ['949110', 'Inbound anomaly score exceeded', 0],
+];
+
+const RULES_FP = [
+  ['942100', 'SQL injection detected via libinjection', 5],
+  ['942300', 'Detects MySQL comments, conditions and ch(a)r injections', 3],
+  ['942430', 'Restricted SQL character anomaly detection', 2],
+  ['949110', 'Inbound anomaly score exceeded', 0],
+];
+
+const RULES_NONE = [
+  ['942100', 'SQL injection detected via libinjection', 5],
+  ['930110', 'Path traversal attack', 5],
+  ['932160', 'Remote command execution', 5],
+  ['933160', 'PHP function injection', 5],
+];
+
+let SC = 0;
+function reset() {
+  if (SC === 0) { setReq(R_SQLI); setRules(RULES_SQLI); }
+  if (SC === 1) { setReq(R_FP); setRules(RULES_FP); }
+  if (SC === 2) { setReq(R_IDOR); setRules(RULES_NONE); }
+  score(0);
+  verdict('', 'waiting');
+}
+
+/* ---- Scenario 0: injection blocked ---- */
+const SQLI = [
+  { title: 'A login request with a classic payload',
+    body: 'A tautology injection in the password field. This is the case a WAF is unambiguously good at, and it is worth walking through the mechanism rather than just asserting the outcome.',
+    apply: () => { setReq(R_SQLI); setRules(RULES_SQLI); score(0); verdict('', 'received — not yet evaluated'); } },
+  { title: 'Decode and normalise first',
+    body: 'Before any pattern matching, the request is URL-decoded, unicode-normalised and the body parsed according to its declared content type. <strong>Almost every real bypass attacks this stage</strong>, not the patterns that follow.',
+    apply: () => { setReq(R_SQLI); score(0); verdict('', 'normalised — form body parsed, one decode pass applied'); } },
+  { title: 'Rule 942100 fires — the heavyweight',
+    body: 'This rule uses libinjection, a tokeniser that decides whether a string is SQL rather than matching a regex against it. Critical severity, so it contributes <strong>5</strong> — on its own enough to reach the threshold.',
+    apply: () => { fire(0); score(5); verdict('', 'evaluating — threshold reached, continuing'); } },
+  { title: 'Two more rules add to the score',
+    body: 'Scoring is cumulative across the whole request, not per rule. The comment sequence and the authentication-bypass pattern each add their own severity, taking the total to 12.',
+    apply: () => { fire(0); fire(1); fire(2); score(12); verdict('', 'evaluating — 3 rules matched, score 12'); } },
+  { title: 'Blocked, and why the score matters',
+    body: 'Rule 949110 compares the total to the inbound threshold and blocks. The reason this design exists: a single suspicious pattern often is not enough evidence, so CRS lets weak signals <strong>accumulate</strong> instead of blocking on each one and drowning you in false positives.',
+    apply: () => { fire(0); fire(1); fire(2); fire(3); score(12); verdict('block', '403 Forbidden — inbound anomaly score 12 exceeds threshold 5', 'Logged with matched rule IDs, the parameter, and the request ID.'); } },
+  { title: 'What this did and did not achieve',
+    body: 'It blocked this attempt. It did not fix the query concatenation in the application, which is still exploitable by anything that evades the parser. <strong>The WAF bought time; the parameterised query is the fix.</strong> If there is no ticket for that fix, the score above is a false sense of safety.',
+    apply: () => { fire(0); fire(1); fire(2); fire(3); score(12); verdict('block', '403 Forbidden — attempt stopped', 'Virtual patch in place. Underlying flaw unchanged — code fix still required.'); } },
+];
+
+/* ---- Scenario 1: false positive ---- */
+const FP = [
+  { title: 'A support ticket about a database error',
+    body: 'A customer is reporting a bug and has pasted the failing query into the description — along with a perfectly ordinary Irish surname containing an apostrophe. Everything here is legitimate.',
+    apply: () => { setReq(R_FP); setRules(RULES_FP); score(0); verdict('', 'received — legitimate user, business hours'); } },
+  { title: 'The WAF cannot tell prose from payload',
+    body: 'It has no concept of "this field is free text where SQL is a normal topic of conversation". It sees SQL keywords in a parameter and applies the same rules it applied to the login field.',
+    apply: () => { setReq(R_FP); score(0); verdict('', 'normalised — JSON body parsed'); } },
+  { title: 'The same rules fire, for the wrong reason',
+    body: 'libinjection tokenises the pasted query and concludes — correctly — that it is SQL. The comment rule and the restricted-character rule add more, largely because of the apostrophe. Score 10.',
+    apply: () => { fire(0, 'fp'); fire(1, 'fp'); fire(2, 'fp'); score(10); verdict('', 'evaluating — 3 rules matched, score 10'); } },
+  { title: 'Blocked. And now you have an incident.',
+    body: 'The customer cannot raise a ticket, and neither can anyone whose surname contains an apostrophe. <strong>Your security control is now the outage.</strong> This is the moment that decides whether the WAF stays in blocking mode.',
+    apply: () => { fire(0, 'fp'); fire(1, 'fp'); fire(2, 'fp'); fire(3, 'fp'); score(10); verdict('block', '403 Forbidden — false positive', 'Support ticket creation failing. Escalation in progress. Nothing malicious occurred.'); } },
+  { title: 'The wrong fix, which is the tempting one',
+    body: 'Disabling 942100 site-wide, or raising the threshold globally, makes the pain stop in minutes. It also removes SQL injection detection from the login endpoint in scenario 0 — and nothing will ever remind you that you did this.',
+    apply: () => { quietAll(); score(0); verdict('miss', 'Rule 942100 disabled globally — symptom gone', 'Coverage silently removed from every endpoint, including the login form.'); } },
+  { title: 'The right fix is a scoped exclusion',
+    body: 'Exclude those specific rules for <strong>that URI and that parameter only</strong>. The ticket body stops being inspected for SQL; the login field is still fully protected. Exclusions must always name the rule <em>and</em> the location.',
+    apply: () => { setRules(RULES_FP); quietAll(); score(0); verdict('allow', '201 Created — request permitted', 'Exclusion: rules 942100, 942300, 942430 → URI /api/v1/tickets, param body. Login endpoint unaffected.'); } },
+  { title: 'And then fix it properly, in the design',
+    body: 'The real answer is that free-text fields should be treated as opaque: stored parameterised, encoded on output, never interpreted. Tuning the WAF handles the symptom; <strong>knowing which fields are free text is an application design fact the WAF policy should inherit</strong>, not guess at.',
+    apply: () => { setRules(RULES_FP); quietAll(); score(0); verdict('allow', '201 Created — and a design note raised', 'Free-text fields documented in the API schema so WAF policy is derived rather than discovered by outage.'); } },
+];
+
+/* ---- Scenario 2: the flaw it cannot see ---- */
+const IDOR = [
+  { title: 'A request for an order',
+    body: 'A GET for order 8842, with a valid bearer token belonging to user 4417. Correct method, correct path, valid authentication, no unusual characters anywhere.',
+    apply: () => { setReq(R_IDOR); setRules(RULES_NONE); score(0); verdict('', 'received — well-formed, authenticated'); } },
+  { title: 'Order 8842 belongs to a different customer',
+    body: 'User 4417 owns order 8841. They changed one digit. This is broken object-level authorisation — <strong>the most commonly exploited API vulnerability class</strong>, and the request is completely legitimate in form.',
+    apply: () => { setReq(R_IDOR); score(0); verdict('', 'normalised — path parameter is a valid integer'); } },
+  { title: 'Every rule evaluates, and none of them fire',
+    body: 'No injection, no traversal, no command execution, no encoding tricks. There is no pattern to match because <strong>nothing is malformed</strong>. The anomaly score stays at zero, correctly.',
+    apply: () => { quietAll(); score(0); verdict('', 'evaluating — 0 of 412 rules matched'); } },
+  { title: 'Allowed — and the WAF was right to allow it',
+    body: 'This is not a tuning failure or a missing signature. Deciding whether user 4417 may read order 8842 requires knowing <em>who owns order 8842</em>, and that fact lives in the application database. No amount of paranoia level or rule tuning creates that knowledge.',
+    apply: () => { quietAll(); score(0); verdict('miss', '200 OK — another customer\'s order returned', 'WAF verdict: clean. Correct decision from the only information it has.'); } },
+  { title: 'Schema validation does not save you either',
+    body: 'Worth being precise, because this is a natural follow-up: a positive model checks that <code>8842</code> is a valid integer in range. It is. Schema validation constrains <strong>shape</strong>, not <strong>entitlement</strong> — a very strong control that is simply aimed at a different problem.',
+    apply: () => { quietAll(); score(0); verdict('miss', 'Schema valid — integer, in range', 'A positive model bounds what input may look like, not who may ask for which object.'); } },
+  { title: 'What does fix it',
+    body: 'An authorisation check on every object access, in the application: <em>does the caller own this resource?</em> Enforced centrally rather than per handler, because per-handler checks are exactly what gets forgotten on the fifth endpoint. Then detect the pattern separately — a token enumerating sequential IDs is a strong signal even though each request is individually clean.',
+    apply: () => { quietAll(); score(0); verdict('allow', '403 Forbidden — enforced by the application', 'Object-level check at a single policy decision point, plus anomaly detection on per-token access patterns.'); } },
+  { title: 'The sentence to remember',
+    body: 'A WAF inspects the shape of a request. Authorisation is about <strong>relationships between a subject and an object</strong>, which is not a property of the request at all. That is why the top of the OWASP API list is largely invisible to it — and saying so unprompted is what marks you as having deployed one rather than read about one.',
+    apply: () => { quietAll(); score(0); verdict('allow', 'Authorisation belongs in the application', 'The WAF remains valuable — for virtual patching, injection classes and bots. Just not for this.'); } },
+];
+
+const SETS = [SQLI, FP, IDOR];
+const stepper = new Stepper({ steps: SETS[0], reset, delay: 3000 });
+
+document.querySelectorAll('#scenarios .sc').forEach((b) => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('#scenarios .sc').forEach((x) => x.classList.remove('on'));
+    b.classList.add('on');
+    SC = +b.dataset.s;
+    stepper.load(SETS[SC]);
+  });
+});
+</script>
+</body>
+</html>

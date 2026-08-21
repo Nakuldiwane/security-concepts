@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Segmentation — Security Concepts</title>
+<meta name="description" content="Watch one compromised workstation spread across a flat network, then a macro-segmented one, then a micro-segmented one. VLAN, VRF, VXLAN/EVPN, SGT and host-based enforcement, and how to roll it out in brownfield.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<style>
+  .fabric { display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px; }
+  .zone {
+    border: 1px solid var(--line); border-radius: 10px;
+    background: rgba(19,24,36,.5); padding: 9px 8px 10px;
+    transition: all .35s var(--ease); position: relative;
+  }
+  .zone .zt {
+    font: 700 .58rem/1 var(--sans); letter-spacing: .08em; text-transform: uppercase;
+    color: var(--text-3); margin-bottom: 8px; text-align: center;
+  }
+  .hosts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; }
+  .h {
+    height: 26px; border-radius: 5px; border: 1px solid var(--line);
+    background: var(--bg-raise-2); transition: all .35s var(--ease);
+    display: flex; align-items: center; justify-content: center;
+    font: 600 .55rem var(--mono); color: var(--text-3);
+  }
+  .h.pat  { background: var(--bad); border-color: var(--bad); color: #2a0a0a; }
+  .h.hit  { background: rgba(248,113,113,.5); border-color: var(--bad); color: #ffdede; }
+  .h.safe { border-color: var(--ok-dim); color: #86efac; background: rgba(74,222,128,.07); }
+  .h.probe { border-color: var(--warn); color: var(--warn); }
+
+  /* A bulkhead that actually held. */
+  .zone.held { border-color: var(--ok); box-shadow: 0 0 0 2px rgba(74,222,128,.14); }
+  .zone.held::after {
+    content: "held"; position: absolute; top: -8px; right: 7px;
+    font: 700 .53rem var(--sans); letter-spacing: .06em; text-transform: uppercase;
+    color: #86efac; background: var(--bg); padding: 1px 5px; border-radius: 4px;
+  }
+  .zone.breached { border-color: var(--bad); }
+  .zone.open { border-style: dashed; border-color: var(--warn); }
+
+  .layers { display: flex; gap: 5px; margin: 0 0 14px; }
+  .lay {
+    flex: 1; border: 1px solid var(--line); border-radius: 8px; padding: 7px 5px;
+    text-align: center; background: var(--bg-raise); transition: all .3s var(--ease);
+  }
+  .lay .lt { font: 640 .64rem var(--sans); color: var(--text-2); }
+  .lay .ls { font-size: .55rem; color: var(--text-3); margin-top: 2px; }
+  .lay.on { border-color: var(--accent); background: #16233c; }
+  .lay.on .lt { color: var(--text); }
+
+  .counter {
+    display: flex; gap: 18px; margin-top: 13px; flex-wrap: wrap;
+    font-family: var(--mono); font-size: .74rem;
+  }
+  .counter b { color: var(--bad); font-size: 1.15rem; font-weight: 700; }
+  .counter .ok b { color: var(--ok); }
+  .counter span { color: var(--text-3); }
+
+  @media (max-width: 700px) {
+    .fabric { grid-template-columns: repeat(2, 1fr); }
+    .layers { flex-wrap: wrap; } .lay { flex: 1 1 45%; }
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar"><div class="topbar-in">
+  <a class="brand" href="index.html">← Security Concepts</a>
+  <div class="spacer"></div>
+  <nav></nav>
+</div></div>
+
+<div class="wrap">
+
+<header class="page">
+  <div class="eyebrow" data-eyebrow></div>
+  <h1>Segmentation</h1>
+  <p class="lede">
+    Every network diagram has boxes with lines between them, and almost every one of those diagrams
+    overstates how separated things really are. Segmentation is not the diagram. It is the answer to a
+    much narrower question: <em>if this one machine is taken, what can it reach next?</em>
+  </p>
+</header>
+
+<div class="analogy">
+  <span class="tag">The analogy</span>
+  <p>
+    A <strong>ship's watertight compartments</strong>. A hull is not one open space — it is divided by
+    bulkheads, so a breach floods one compartment and the ship stays afloat. The bulkheads do not prevent
+    the breach. They bound its consequences.
+  </p>
+  <p>
+    Two things follow, and both have direct network equivalents. First, <strong>bulkheads only work if
+    the doors are shut</strong>. A ship with all its bulkhead doors propped open for convenience is, in
+    every way that matters during a flood, a single compartment — which is exactly what a "segmented"
+    network with a permissive any-to-any rule between zones is.
+  </p>
+  <p>
+    Second, <strong>more compartments is not automatically better</strong>. Beyond a point the crew cannot
+    move around the ship and the doors get propped open again. Segmentation designs fail far more often
+    from operational friction than from technical limits, and that failure looks identical to never
+    having segmented at all.
+  </p>
+</div>
+
+<div class="stage-wrap">
+  <div class="scenarios" id="scenarios">
+    <button class="sc on" data-s="0">Flat network</button>
+    <button class="sc" data-s="1">Macro-segmented</button>
+    <button class="sc" data-s="2">Micro-segmented</button>
+  </div>
+
+  <div class="stage">
+    <div class="layers" id="layers">
+      <div class="lay"><div class="lt">VLAN</div><div class="ls">L2 broadcast domain</div></div>
+      <div class="lay"><div class="lt">VRF</div><div class="ls">L3 routing separation</div></div>
+      <div class="lay"><div class="lt">VXLAN / EVPN</div><div class="ls">overlay, scale</div></div>
+      <div class="lay"><div class="lt">Policy</div><div class="ls">SGT, DFW, host agent</div></div>
+    </div>
+
+    <div class="fabric" id="fabric"></div>
+
+    <div class="counter">
+      <span>reachable from patient zero <b id="cReach">—</b></span>
+      <span class="ok">contained <b id="cSafe">—</b></span>
+      <span>lateral hops <b id="cHops">—</b></span>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="btn primary" id="bPlay">Play</button>
+    <button class="btn" id="bPrev">Back</button>
+    <button class="btn" id="bNext">Step</button>
+    <button class="btn" id="bReset">Reset</button>
+    <div class="dots" id="dots"></div>
+  </div>
+
+  <div class="caption">
+    <div class="step-title" id="stepTitle">Ready</div>
+    <div class="step-body" id="stepBody"></div>
+  </div>
+</div>
+
+<h2>What is actually happening</h2>
+
+<p>
+  "Segmentation" gets used for four different mechanisms that operate at different layers and solve
+  different problems. Being able to separate them is most of what the word is testing in an interview.
+</p>
+
+<table>
+  <thead><tr><th>Mechanism</th><th>Layer</th><th>What it actually separates</th><th>What it does <em>not</em> do</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><strong>VLAN</strong></td>
+      <td>2</td>
+      <td>Broadcast domains. Hosts in different VLANs cannot reach each other without routing.</td>
+      <td>Nothing within the VLAN. Two hosts in one VLAN talk freely and no firewall sees it.</td>
+    </tr>
+    <tr>
+      <td><strong>VRF</strong></td>
+      <td>3</td>
+      <td>Routing tables. Two VRFs have genuinely separate reachability — no route, no path.</td>
+      <td>Not a policy engine. It is separation by absence of route, which is coarse but very strong.</td>
+    </tr>
+    <tr>
+      <td><strong>VXLAN / EVPN</strong></td>
+      <td>2 over 3</td>
+      <td>Scale and mobility — a segment can span the fabric without stretching L2 everywhere.</td>
+      <td><strong>Nothing, by itself.</strong> An overlay is transport. Without policy it is a flat network with better plumbing.</td>
+    </tr>
+    <tr>
+      <td><strong>Policy enforcement</strong><br><span class="muted">SGT, distributed firewall, host agent</span></td>
+      <td>3–7</td>
+      <td>Who may talk to whom, expressed by identity or tag rather than address.</td>
+      <td>Does not fix a bad grouping model. Policy on top of wrong groups is just faster mistakes.</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout warn">
+  <span class="t">The trap: an overlay is not a control</span>
+  <p>
+    A very common claim in an interview is "we segmented the data centre with VXLAN". VXLAN and EVPN are
+    <strong>transport and control-plane</strong> technologies. They let you place a segment anywhere in
+    the fabric and move workloads without stretching layer 2 across the estate. They do not, on their own,
+    stop anything.
+  </p>
+  <p>
+    If every VNI can route to every other VNI through a permissive gateway policy, you have built an
+    elegant flat network. The segmentation lives in the policy layer above the overlay, and saying so
+    unprompted is a strong signal.
+  </p>
+</div>
+
+<h3>Macro and micro — and the honest reason to choose</h3>
+<p>
+  Macro-segmentation separates <em>environments</em>: production from corporate, PCI from everything else,
+  OT from IT. Micro-segmentation separates <em>workloads</em>: this app server may reach this database on
+  this port, and nothing else.
+</p>
+
+<table>
+  <thead><tr><th></th><th>Macro</th><th>Micro</th></tr></thead>
+  <tbody>
+    <tr><td>Unit of policy</td><td>Zone or environment</td><td>Workload, tag or identity</td></tr>
+    <tr><td>Typical enforcement</td><td>Physical or virtual firewall at a chokepoint</td><td>Hypervisor DFW, host agent, or fabric tags</td></tr>
+    <tr><td>Rules to maintain</td><td>Tens</td><td>Hundreds to thousands, so it must be generated, not hand-written</td></tr>
+    <tr><td>Blast radius after one host falls</td><td>The zone</td><td>The host, plus its declared dependencies</td></tr>
+    <tr><td>Main failure mode</td><td>Everything important ends up in one big zone</td><td>Exception sprawl until the policy means nothing</td></tr>
+    <tr><td>Prerequisite</td><td>Knowing your environments</td><td><strong>Knowing your application dependencies</strong></td></tr>
+  </tbody>
+</table>
+
+<div class="callout info">
+  <span class="t">The prerequisite row is the whole answer to "which should we do?"</span>
+  <p>
+    Macro-segmentation needs an org chart. Micro-segmentation needs a dependency map, and almost nobody
+    has one at the start. So the honest sequence is: macro first, because you can do it with knowledge you
+    already have and it removes the largest blast radii; then flow discovery; then micro where the value
+    justifies the operational cost — usually the cardholder environment, the crown-jewel databases, and
+    anything internet-facing.
+  </p>
+  <p>
+    "Micro-segment everything" is a red flag answer. It signals someone who has not run the exception
+    queue.
+  </p>
+</div>
+
+<h3>Where enforcement sits, and what it costs you</h3>
+<p>
+  This is the design decision with real engineering consequences, because putting a firewall between two
+  VLANs means east-west traffic has to travel to the firewall and back.
+</p>
+
+<table>
+  <thead><tr><th>Enforcement point</th><th>Strength</th><th>The cost</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><strong>Central firewall</strong><br><span class="muted">traffic hairpins to a chokepoint</span></td>
+      <td>Full inspection — App-ID, IPS, TLS decryption. One place to reason about.</td>
+      <td><strong>Hairpinning.</strong> East-west volume typically dwarfs north-south, so you may be sizing a firewall for the whole data centre's internal traffic. Latency is added to every flow.</td>
+    </tr>
+    <tr>
+      <td><strong>Distributed firewall</strong><br><span class="muted">hypervisor kernel or host agent</span></td>
+      <td>Enforced at the workload, so no hairpin and it scales with the estate. Follows a VM as it moves.</td>
+      <td>Usually L3/L4 only. Depends on an agent or hypervisor you control — awkward for appliances, legacy and OT.</td>
+    </tr>
+    <tr>
+      <td><strong>Fabric-based</strong><br><span class="muted">SGT, EVPN group policy</span></td>
+      <td>Enforced in switching silicon at line rate. No agent needed, so it covers devices you cannot install software on.</td>
+      <td>Tag propagation and classification become the hard problem, and it is vendor-coupled.</td>
+    </tr>
+    <tr>
+      <td><strong>Cloud-native</strong><br><span class="muted">security groups, NSG</span></td>
+      <td>Already distributed and stateful, applied per interface.</td>
+      <td>No rule order, no deny action, no L7. Covered in <a href="cloud-network.html">cloud network security</a>.</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout bad">
+  <span class="t">The sizing mistake that gets noticed</span>
+  <p>
+    If you propose routing all east-west traffic through a central firewall, expect to be asked what that
+    firewall is sized for. In a typical data centre, internal traffic is several times the internet-facing
+    volume, and it is far more latency-sensitive because it is often synchronous database and service
+    calls rather than user-facing HTTP.
+  </p>
+  <p>
+    The defensible position is a hybrid: a chokepoint firewall for the boundaries that genuinely need deep
+    inspection, and distributed L3/L4 enforcement for the bulk of east-west. Saying "and I would size
+    that from actual flow data, not from the uplink capacity" is worth saying out loud.
+  </p>
+</div>
+
+<h3>Rolling it out in brownfield, which is the only kind that exists</h3>
+<p>
+  Nobody segments a greenfield network. The realistic project is a flat estate with thousands of hosts,
+  incomplete documentation, and owners who will escalate the moment something breaks. The sequence that
+  survives that:
+</p>
+<table>
+  <thead><tr><th>Phase</th><th>What you do</th><th>Why this order</th></tr></thead>
+  <tbody>
+    <tr><td>1 · See it</td><td>Collect flow data — NetFlow/IPFIX, firewall logs, agent telemetry — for long enough to catch month-end and quarter-end jobs.</td><td>You cannot segment what you cannot see, and the batch job that runs once a quarter is the one that will break.</td></tr>
+    <tr><td>2 · Group it</td><td>Cluster hosts into applications by observed dependency, then have owners confirm. Tag at source of truth, not on the firewall.</td><td>Policy should reference labels that already mean something to the business, or it will drift immediately.</td></tr>
+    <tr><td>3 · Write it, do not enforce it</td><td>Generate policy from the observed flows and run it in monitor or log-only mode.</td><td>This produces a list of things you would have broken, without breaking them.</td></tr>
+    <tr><td>4 · Enforce narrow, then widen</td><td>Flip enforcement on one application group, ideally one you own, and keep it there for a full business cycle.</td><td>Credibility. The first enforced group is a political event as much as a technical one.</td></tr>
+    <tr><td>5 · Default deny last</td><td>Only once the exception rate has flattened, close the default.</td><td>Closing the default first is how segmentation projects get cancelled.</td></tr>
+  </tbody>
+</table>
+
+<div class="callout ok">
+  <span class="t">Two operational details that make this real</span>
+  <p>
+    <strong>Every exception is time-boxed and owned.</strong> Exception sprawl is the way
+    micro-segmentation dies — not with a rollback, but with a policy that permits everything while
+    appearing to be strict.
+  </p>
+  <p>
+    <strong>Policy is generated from tags, not typed.</strong> At micro scale the rule count is in the
+    thousands, so the artefact humans maintain must be the grouping model. If engineers are hand-editing
+    individual rules, the design has already failed.
+  </p>
+</div>
+
+<h3>The same idea across platforms</h3>
+<table>
+  <thead><tr><th>Platform</th><th>Mechanism</th><th>Grouping is by</th></tr></thead>
+  <tbody>
+    <tr><td>Cisco ACI / TrustSec</td><td>EPG contracts, SGT/SGACL enforced in the fabric</td><td>Endpoint group or security tag</td></tr>
+    <tr><td>VMware NSX</td><td>Distributed firewall in the hypervisor kernel</td><td>Security group from VM tags and attributes</td></tr>
+    <tr><td>Arista</td><td>EVPN VRFs plus segmentation services</td><td>VRF and tag</td></tr>
+    <tr><td>Host-agent products</td><td>Agent programs the local OS firewall</td><td>Labels — role, application, environment, location</td></tr>
+    <tr><td>Kubernetes</td><td>NetworkPolicy, or a service mesh with mTLS identity</td><td>Pod labels, namespaces, workload identity</td></tr>
+    <tr><td>AWS / Azure</td><td>Security groups referencing other security groups</td><td>The group itself, which is why SG-to-SG references beat CIDRs</td></tr>
+  </tbody>
+</table>
+<p>
+  The Kubernetes row is worth a sentence in interviews: a pod's IP is ephemeral, so address-based
+  segmentation stops working entirely and identity-based policy is the only option. That is the same shift
+  Zero Trust describes at the access layer — see
+  <a href="zero-trust.html">Zero Trust vs the perimeter</a>.
+</p>
+
+<h2>The interview angle</h2>
+
+<div class="callout ok">
+  <span class="t">"Segment a flat /16 data centre. Four thousand hosts, no documentation."</span>
+  <p>
+    "I would not start with policy, because I do not yet know what talks to what. First, flow collection —
+    NetFlow and firewall logs across at least one full business cycle so I catch the quarter-end jobs that
+    nobody documents. In parallel I would do macro-segmentation, because that I <em>can</em> do with
+    existing knowledge: split production from corporate, and carve out the regulated environment and
+    anything internet-facing. That removes the largest blast radii early and buys time."
+  </p>
+  <p>
+    "Then group hosts into applications from the observed flows, confirm with owners, and tag them in a
+    source of truth rather than on the firewall. Generate policy from those tags and run it in monitor
+    mode — that gives me a list of what I would have broken, for free. Enforce on one application group
+    first, ideally one I own, and only close the default deny once the exception rate has flattened."
+  </p>
+  <p>
+    "On enforcement placement I would be hybrid: a chokepoint firewall where I genuinely need L7 and TLS
+    inspection, distributed L3/L4 for the bulk of east-west, because hairpinning all internal traffic
+    through a central pair means sizing it for traffic several times larger than my internet edge."
+  </p>
+</div>
+
+<div class="callout info">
+  <span class="t">Likely follow-ups</span>
+  <p>
+    <em>"We already use VXLAN — are we segmented?"</em> — Not by itself. The overlay is transport; the
+    segmentation is in the policy above it.
+  </p>
+  <p>
+    <em>"Why not micro-segment everything?"</em> — Operational cost and exception sprawl. Micro where the
+    asset justifies it; macro everywhere else.
+  </p>
+  <p>
+    <em>"Two servers are in the same VLAN. What inspects traffic between them?"</em> — Nothing. That is
+    the point of the ship analogy, and the reason a "firewalled" network can still be flat in practice.
+  </p>
+  <p>
+    <em>"How do you segment things you cannot put an agent on?"</em> — Fabric-based enforcement with tags,
+    or a chokepoint. This is the usual answer for OT, appliances and printers.
+  </p>
+</div>
+
+<div class="prevnext" data-prevnext></div>
+
+<footer class="site">
+  Part of a security architecture study set. Diagrams are deliberate simplifications.
+</footer>
+
+</div>
+
+<script src="assets/app.js"></script>
+<script>
+/* Four zones of four hosts. Patient zero is always corp/0. */
+const ZONES = [
+  { t: 'Corporate', hosts: ['WS-1', 'WS-2', 'WS-3', 'LAP-4'] },
+  { t: 'App tier',  hosts: ['APP-1', 'APP-2', 'APP-3', 'APP-4'] },
+  { t: 'Database',  hosts: ['DB-1', 'DB-2', 'DB-3', 'DB-4'] },
+  { t: 'PCI',       hosts: ['PCI-1', 'PCI-2', 'PCI-3', 'PCI-4'] },
+];
+
+const fabric = document.getElementById('fabric');
+fabric.innerHTML = ZONES.map((z, zi) =>
+  `<div class="zone" data-z="${zi}">
+     <div class="zt">${z.t}</div>
+     <div class="hosts">${z.hosts.map((h, hi) =>
+       `<div class="h" data-z="${zi}" data-h="${hi}">${h}</div>`).join('')}</div>
+   </div>`).join('');
+
+const cells = [...fabric.querySelectorAll('.h')];
+const zoneEls = [...fabric.querySelectorAll('.zone')];
+const layEls = [...document.querySelectorAll('#layers .lay')];
+
+const cell = (z, h) => cells.find((c) => +c.dataset.z === z && +c.dataset.h === h);
+
+function setC(z, h, cls) { const c = cell(z, h); if (c) c.className = 'h ' + cls; }
+function zoneAll(z, cls) { ZONES[z].hosts.forEach((_, h) => setC(z, h, cls)); }
+function zoneState(z, cls) { zoneEls[z].className = 'zone ' + cls; }
+function lay(i, on) { layEls[i].className = on ? 'lay on' : 'lay'; }
+
+function counts(reach, safe, hops) {
+  document.getElementById('cReach').textContent = reach;
+  document.getElementById('cSafe').textContent = safe;
+  document.getElementById('cHops').textContent = hops;
+}
+
+let SC = 0;
+function reset() {
+  cells.forEach((c) => (c.className = 'h'));
+  zoneEls.forEach((z) => (z.className = 'zone'));
+  layEls.forEach((_, i) => lay(i, false));
+  counts('—', '—', '—');
+}
+
+/* ---- Scenario 0: flat ---- */
+const FLAT = [
+  { title: 'One VLAN, sixteen hosts, one broadcast domain',
+    body: 'The zones on screen are labels on a diagram — an org chart, not a control. Every host is in the same VLAN, so any host can open a socket to any other and no firewall is in the path.',
+    apply: () => { lay(0, true); counts(15, 0, 0); } },
+  { title: 'A workstation is compromised',
+    body: 'A phishing link on WS-1. Patient zero. Nothing about this is unusual and nothing about it is preventable at the network layer — which is precisely why the next few seconds matter more than the first one.',
+    apply: () => { lay(0, true); setC(0, 0, 'pat'); counts(15, 0, 0); } },
+  { title: 'Hop one — the rest of the office',
+    body: 'Scanning the local subnet finds every other workstation. No routing involved, so no device with a policy engine ever sees this traffic.',
+    apply: () => { lay(0, true); setC(0, 0, 'pat'); [1, 2, 3].forEach((h) => setC(0, h, 'hit')); zoneState(0, 'breached'); counts(15, 0, 1); } },
+  { title: 'Hop two — the application tier',
+    body: 'The app servers are in the same flat space. Anything listening is reachable: management ports, agents, hypervisor interfaces, the things nobody meant to expose internally.',
+    apply: () => { lay(0, true); setC(0, 0, 'pat'); [1, 2, 3].forEach((h) => setC(0, h, 'hit')); zoneAll(1, 'hit'); zoneState(0, 'breached'); zoneState(1, 'breached'); counts(15, 0, 2); } },
+  { title: 'Hop three — databases and the cardholder environment',
+    body: 'There was never a boundary to cross. The "PCI zone" on the diagram is four servers on the same wire as the workstation that clicked the link.',
+    apply: () => { lay(0, true); setC(0, 0, 'pat'); [1, 2, 3].forEach((h) => setC(0, h, 'hit')); [1, 2, 3].forEach((z) => { zoneAll(z, 'hit'); zoneState(z, 'breached'); }); zoneState(0, 'breached'); counts(15, 0, 3); } },
+  { title: 'Fifteen of sixteen, from one click',
+    body: 'Note what did <em>not</em> fail: there was no firewall misconfiguration, no missing patch, no bad rule. The design simply had no bulkheads. <strong>Blast radius is an architectural property, decided long before the incident.</strong>',
+    apply: () => { lay(0, true); setC(0, 0, 'pat'); [1, 2, 3].forEach((h) => setC(0, h, 'hit')); [1, 2, 3].forEach((z) => { zoneAll(z, 'hit'); zoneState(z, 'breached'); }); zoneState(0, 'breached'); counts(15, 0, 3); } },
+];
+
+/* ---- Scenario 1: macro ---- */
+const MACRO = [
+  { title: 'Four zones, real routing separation, a firewall between them',
+    body: 'Each zone is its own VLAN and VRF, and inter-zone traffic must pass a firewall. This is achievable with knowledge you already have — you do not need a dependency map to know production is not corporate.',
+    apply: () => { lay(0, true); lay(1, true); counts('—', '—', 0); } },
+  { title: 'Same workstation, same click',
+    body: 'Patient zero is identical. The difference is entirely in what happens next.',
+    apply: () => { lay(0, true); lay(1, true); setC(0, 0, 'pat'); counts('—', '—', 0); } },
+  { title: 'Hop one still works — intra-zone is not inspected',
+    body: 'The other workstations are in the <em>same</em> zone, so this traffic never reaches the firewall. <strong>Macro-segmentation does nothing inside a zone.</strong> This is the limitation to name before an interviewer names it for you.',
+    apply: () => { lay(0, true); lay(1, true); setC(0, 0, 'pat'); [1, 2, 3].forEach((h) => setC(0, h, 'hit')); zoneState(0, 'breached'); counts(3, 12, 1); } },
+  { title: 'The app tier is a legitimate business flow',
+    body: 'Corporate to app tier is permitted — people need the application. So the attacker follows a rule that is <em>correct</em>. Segmentation does not stop movement along permitted paths; it removes the ones with no business reason.',
+    apply: () => { lay(0, true); lay(1, true); lay(3, true); setC(0, 0, 'pat'); [1, 2, 3].forEach((h) => setC(0, h, 'hit')); setC(1, 0, 'hit'); ZONES[1].hosts.forEach((_, h) => { if (h) setC(1, h, 'probe'); }); zoneState(0, 'breached'); zoneState(1, 'open'); counts(4, 11, 2); } },
+  { title: 'The database bulkhead holds',
+    body: 'Corporate has no route to the database zone and no rule permitting it. The firewall denies and logs. <strong>The log is the point</strong> — this is the first moment anyone could have known, and in the flat network it never existed.',
+    apply: () => { lay(0, true); lay(1, true); lay(3, true); setC(0, 0, 'pat'); [1, 2, 3].forEach((h) => setC(0, h, 'hit')); setC(1, 0, 'hit'); zoneAll(2, 'safe'); zoneState(0, 'breached'); zoneState(1, 'open'); zoneState(2, 'held'); counts(4, 11, 2); } },
+  { title: 'PCI holds too, and the numbers changed',
+    body: 'Fifteen reachable became four. That is not perfect and it was not expensive — a handful of zones and rules, no dependency mapping, no agents. <strong>Most of the available risk reduction is in this step</strong>, which is why it comes first.',
+    apply: () => { lay(0, true); lay(1, true); lay(3, true); setC(0, 0, 'pat'); [1, 2, 3].forEach((h) => setC(0, h, 'hit')); setC(1, 0, 'hit'); zoneAll(2, 'safe'); zoneAll(3, 'safe'); zoneState(0, 'breached'); zoneState(1, 'open'); zoneState(2, 'held'); zoneState(3, 'held'); counts(4, 11, 2); } },
+];
+
+/* ---- Scenario 2: micro ---- */
+const MICRO = [
+  { title: 'Policy per workload, generated from tags',
+    body: 'Every host carries labels — role, application, environment — and policy is generated from them, then enforced at the workload by a distributed firewall or agent. Nobody hand-writes these rules; there are far too many.',
+    apply: () => { layEls.forEach((_, i) => lay(i, true)); counts('—', '—', 0); } },
+  { title: 'Patient zero, third time',
+    body: 'Same click, same host. The interesting question is now the smallest one: what is WS-1 actually <em>declared</em> to need?',
+    apply: () => { layEls.forEach((_, i) => lay(i, true)); setC(0, 0, 'pat'); counts('—', '—', 0); } },
+  { title: 'Hop one fails — and this is the real difference',
+    body: 'WS-1 has no declared need to reach WS-2, so the policy on <em>each</em> workstation denies it. Enforcement is at the workload, so there is no shared segment to exploit. <strong>Macro could not do this; the traffic never left the zone.</strong>',
+    apply: () => { layEls.forEach((_, i) => lay(i, true)); setC(0, 0, 'pat'); [1, 2, 3].forEach((h) => setC(0, h, 'safe')); zoneState(0, 'held'); counts(1, 14, 0); } },
+  { title: 'One permitted path, on one port',
+    body: 'WS-1 is allowed to reach APP-1 on 443 and nothing else — not the other app servers, not the management interface. The attacker inherits exactly the access the workstation was designed to have.',
+    apply: () => { layEls.forEach((_, i) => lay(i, true)); setC(0, 0, 'pat'); [1, 2, 3].forEach((h) => setC(0, h, 'safe')); setC(1, 0, 'probe'); [1, 2, 3].forEach((h) => setC(1, h, 'safe')); zoneState(0, 'held'); zoneState(1, 'open'); counts(1, 14, 1); } },
+  { title: 'Everything else is contained',
+    body: 'Fifteen reachable in the flat design, four with macro, one path here. And the denied attempts from a host that never normally scans are a high-quality detection signal — segmentation improves your telemetry as much as your containment.',
+    apply: () => { layEls.forEach((_, i) => lay(i, true)); setC(0, 0, 'pat'); [1, 2, 3].forEach((h) => setC(0, h, 'safe')); setC(1, 0, 'probe'); [1, 2, 3].forEach((h) => setC(1, h, 'safe')); zoneAll(2, 'safe'); zoneAll(3, 'safe'); zoneState(0, 'held'); zoneState(1, 'open'); zoneState(2, 'held'); zoneState(3, 'held'); counts(1, 14, 1); } },
+  { title: 'What this costs, honestly',
+    body: 'A dependency map you did not have, an agent or hypervisor on everything — which excludes appliances and much of OT — and an exception queue forever. That is why the defensible answer is macro everywhere and micro where the asset justifies it, not micro everywhere.',
+    apply: () => { layEls.forEach((_, i) => lay(i, true)); setC(0, 0, 'pat'); [1, 2, 3].forEach((h) => setC(0, h, 'safe')); setC(1, 0, 'probe'); [1, 2, 3].forEach((h) => setC(1, h, 'safe')); zoneAll(2, 'safe'); zoneAll(3, 'safe'); zoneState(0, 'held'); zoneState(1, 'open'); zoneState(2, 'held'); zoneState(3, 'held'); counts(1, 14, 1); } },
+];
+
+const SETS = [FLAT, MACRO, MICRO];
+const stepper = new Stepper({ steps: SETS[0], reset, delay: 2800 });
+
+document.querySelectorAll('#scenarios .sc').forEach((b) => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('#scenarios .sc').forEach((x) => x.classList.remove('on'));
+    b.classList.add('on');
+    SC = +b.dataset.s;
+    stepper.load(SETS[SC]);
+  });
+});
+</script>
+</body>
+</html>

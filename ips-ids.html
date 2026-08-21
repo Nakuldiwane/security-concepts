@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IPS and IDS — Security Concepts</title>
+<meta name="description" content="The same exploit against an out-of-band IDS, an inline IPS, and an encrypted session. Detection methods, fail-open versus fail-closed, tuning, evasion, and virtual patching.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<style>
+  .path { display: flex; align-items: center; gap: 0; margin-bottom: 6px; }
+  .node {
+    flex: none; min-width: 74px; text-align: center;
+    border: 1px solid var(--line); border-radius: 9px;
+    background: var(--bg-raise); padding: 9px 8px;
+    transition: all .3s var(--ease); position: relative;
+  }
+  .node .nt { font: 640 .68rem var(--sans); color: var(--text-2); }
+  .node .ns { font-size: .55rem; color: var(--text-3); margin-top: 2px; }
+  .node.on { border-color: var(--accent); background: #16233c; }
+  .node.on .nt { color: var(--text); }
+  .node.hit { border-color: var(--bad); background: rgba(248,113,113,.13); }
+  .node.hit .nt { color: var(--bad); }
+  .node.safe { border-color: var(--ok); background: rgba(74,222,128,.08); }
+  .node.safe .nt { color: var(--ok); }
+  .node.blind { border-style: dashed; opacity: .55; }
+
+  .link { flex: 1; height: 3px; background: var(--line); position: relative; min-width: 16px; }
+  .link.live { background: repeating-linear-gradient(90deg, var(--bad) 0 7px, transparent 7px 14px); background-size: 14px 100%; animation: flow .8s linear infinite; }
+  .link.clean { background: repeating-linear-gradient(90deg, var(--ok-dim) 0 7px, transparent 7px 14px); background-size: 14px 100%; animation: flow .8s linear infinite; }
+  .link.cut { background: var(--bad); opacity: .35; }
+  @keyframes flow { to { background-position: 14px 0; } }
+
+  /* The tap hangs off the path rather than sitting in it. */
+  .tapwrap { display: flex; justify-content: center; margin-top: -3px; }
+  .tapleg { width: 2px; height: 20px; background: var(--line); }
+  .tapleg.live { background: var(--warn); }
+  .sensor {
+    border: 1px solid var(--line); border-radius: 9px; background: var(--bg-raise);
+    padding: 8px 12px; text-align: center; transition: all .3s var(--ease);
+  }
+  .sensor.on { border-color: var(--warn); background: rgba(251,191,36,.09); }
+  .sensor .st { font: 640 .68rem var(--sans); color: var(--text-2); }
+  .sensor.on .st { color: var(--warn); }
+
+  .verdict {
+    font-family: var(--mono); font-size: .7rem; line-height: 1.75;
+    border: 1px dashed var(--line); border-radius: 8px;
+    padding: 9px 11px; margin-top: 14px; color: var(--text-3);
+    min-height: 78px;
+  }
+  .verdict .sig  { color: #7dd3fc; }
+  .verdict .drop { color: var(--bad); }
+  .verdict .allow{ color: var(--ok); }
+  .verdict .warn { color: var(--warn); }
+  .verdict .t    { color: var(--text-3); }
+
+  .clock { font: 700 .72rem var(--mono); color: var(--text-3); margin-top: 11px; }
+  .clock b { color: var(--bad); font-size: 1.05rem; }
+  .clock.ok b { color: var(--ok); }
+
+  @media (max-width: 700px) {
+    .path { flex-wrap: wrap; gap: 6px; justify-content: center; }
+    .link { min-width: 100%; height: 2px; flex: 1 1 100%; }
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar"><div class="topbar-in">
+  <a class="brand" href="index.html">← Security Concepts</a>
+  <div class="spacer"></div>
+  <nav></nav>
+</div></div>
+
+<div class="wrap">
+
+<header class="page">
+  <div class="eyebrow" data-eyebrow></div>
+  <h1>IPS and IDS</h1>
+  <p class="lede">
+    One letter apart, and the difference is not a feature — it is where the device sits in the path. That
+    single placement decision determines whether it can stop an attack, whether it can cause an outage,
+    and which team gets paged when it misfires.
+  </p>
+</header>
+
+<div class="analogy">
+  <span class="tag">The analogy</span>
+  <p>
+    Two guards. One <strong>stands in the doorway</strong>; the other <strong>watches a monitor in a back
+    room</strong>.
+  </p>
+  <p>
+    The guard in the doorway can physically stop you — that is an <strong>IPS</strong>. But he is also in
+    everyone's way: if he faints, the queue stops or the door is left unattended, and there is no third
+    option. And when he wrongly stops a director, the complaint is about him, not about the intruder he
+    caught yesterday.
+  </p>
+  <p>
+    The guard watching the monitor never blocks anyone and never causes a queue — that is an
+    <strong>IDS</strong>. He sees everything and interrupts nothing. The cost is that by the time he picks
+    up the phone, the person is already inside, and the value of what he saw depends entirely on someone
+    answering that call.
+  </p>
+  <p>
+    Both guards share one weakness, and it is the important one today: neither can see inside a
+    <strong>sealed briefcase</strong>. That is encryption, and it is why this page ends up being partly
+    about <a href="tls-inspection.html">TLS inspection</a>.
+  </p>
+</div>
+
+<div class="stage-wrap">
+  <div class="scenarios" id="scenarios">
+    <button class="sc on" data-s="0">IDS — out of band</button>
+    <button class="sc" data-s="1">IPS — inline</button>
+    <button class="sc" data-s="2">Encrypted — the blind spot</button>
+  </div>
+
+  <div class="stage">
+    <div class="path" id="path">
+      <div class="node" data-n="0"><div class="nt">Internet</div><div class="ns">attacker</div></div>
+      <div class="link" data-l="0"></div>
+      <div class="node" data-n="1"><div class="nt">Edge</div><div class="ns">firewall</div></div>
+      <div class="link" data-l="1"></div>
+      <div class="node" data-n="2"><div class="nt">Inline IPS</div><div class="ns">in the path</div></div>
+      <div class="link" data-l="2"></div>
+      <div class="node" data-n="3"><div class="nt">Server</div><div class="ns">unpatched CVE</div></div>
+    </div>
+
+    <div class="tapwrap"><div class="tapleg" id="tapleg"></div></div>
+    <div class="tapwrap">
+      <div class="sensor" id="sensor"><div class="st">IDS sensor</div><div class="ns">SPAN / tap — a copy</div></div>
+    </div>
+
+    <div class="verdict" id="verdict"></div>
+    <div class="clock" id="clock"></div>
+  </div>
+
+  <div class="controls">
+    <button class="btn primary" id="bPlay">Play</button>
+    <button class="btn" id="bPrev">Back</button>
+    <button class="btn" id="bNext">Step</button>
+    <button class="btn" id="bReset">Reset</button>
+    <div class="dots" id="dots"></div>
+  </div>
+
+  <div class="caption">
+    <div class="step-title" id="stepTitle">Ready</div>
+    <div class="step-body" id="stepBody"></div>
+  </div>
+</div>
+
+<h2>What is actually happening</h2>
+
+<p>
+  Detection and prevention use the same engines. The difference is entirely topological, and everything
+  else follows from it.
+</p>
+
+<table>
+  <thead><tr><th></th><th>IDS</th><th>IPS</th></tr></thead>
+  <tbody>
+    <tr><td>Position</td><td>Off the path — SPAN port, tap, or packet broker</td><td>In the path — traffic physically transits it</td></tr>
+    <tr><td>Sees</td><td>A copy, slightly behind real time</td><td>The actual packets, before delivery</td></tr>
+    <tr><td>Can stop an attack</td><td>No</td><td>Yes</td></tr>
+    <tr><td>Can cause an outage</td><td><strong>No</strong> — this is its real advantage</td><td>Yes, in two ways: false positives, and device failure</td></tr>
+    <tr><td>Cost of a false positive</td><td>An analyst's time</td><td>A broken application and a bridge call</td></tr>
+    <tr><td>Cost of a false negative</td><td>A missed alert</td><td>A successful attack</td></tr>
+    <tr><td>Deploy pressure</td><td>Low — you can turn on everything and tune later</td><td>High — you must tune before enforcing</td></tr>
+  </tbody>
+</table>
+
+<div class="callout info">
+  <span class="t">The framing that makes you sound like an architect</span>
+  <p>
+    An IPS is best understood as a <strong>virtual patching</strong> control. Its highest-value job is not
+    catching novel attacks; it is covering the window between a vulnerability becoming public and the
+    patch actually being deployed — which in a large estate is weeks, and for embedded, OT and appliance
+    workloads is sometimes never.
+  </p>
+  <p>
+    That framing changes the conversation from "do we need IPS?" to "what is our exposure during the
+    patch window, and what covers it?" It also tells you where to place sensors: in front of the things
+    you cannot patch quickly.
+  </p>
+</div>
+
+<h3>How detection actually works</h3>
+<table>
+  <thead><tr><th>Method</th><th>Catches</th><th>Fails on</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><strong>Signature</strong></td>
+      <td>Known exploits, precisely, with low false positives and a name you can act on.</td>
+      <td>Anything novel, and anything obfuscated enough to miss the pattern.</td>
+    </tr>
+    <tr>
+      <td><strong>Protocol anomaly</strong></td>
+      <td>Traffic that violates the RFC — malformed headers, impossible state transitions, tunnelling over the wrong port.</td>
+      <td>Legitimately odd applications, which produce steady false positives.</td>
+    </tr>
+    <tr>
+      <td><strong>Statistical / behavioural</strong></td>
+      <td>Volume and pattern changes — beaconing, scanning, exfiltration shapes.</td>
+      <td>Needs a clean baseline. Learn during a compromise and you baseline the compromise.</td>
+    </tr>
+    <tr>
+      <td><strong>Reputation</strong></td>
+      <td>Traffic to known-bad infrastructure. Very cheap, works on encrypted flows.</td>
+      <td>Fast-flux and newly registered domains. It is a filter, not a detector.</td>
+    </tr>
+  </tbody>
+</table>
+<p>
+  Reputation deserves a note: because it works on addresses and names rather than payloads,
+  <strong>it keeps working when the traffic is encrypted</strong>. That makes it disproportionately
+  valuable in a modern estate, and it is a good thing to raise when someone asks how you cope with
+  encryption.
+</p>
+
+<h3>Fail-open or fail-closed — the question you must have an answer to</h3>
+<p>
+  An inline device is a new single point of failure. When it dies, the design has to have already decided
+  what happens, because nobody makes this choice well at three in the morning.
+</p>
+<table>
+  <thead><tr><th>Mode</th><th>On failure</th><th>Right when</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><strong>Fail-open</strong><br><span class="muted">bypass</span></td>
+      <td>Traffic flows uninspected. Availability preserved, control silently gone.</td>
+      <td>Availability outranks inspection — most internet-facing revenue paths. Requires monitoring that screams, or you will run uninspected for weeks without noticing.</td>
+    </tr>
+    <tr>
+      <td><strong>Fail-closed</strong><br><span class="muted">fail-shut</span></td>
+      <td>Traffic stops. Control preserved, outage created.</td>
+      <td>The segment boundary matters more than the service — cardholder environments, OT boundaries, regulated enclaves.</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout warn">
+  <span class="t">Neither answer is universally correct, and that is the point</span>
+  <p>
+    If you are asked this and answer with a single mode for the whole estate, you have missed the
+    question. The defensible answer is per-boundary: fail-open at the internet edge with loud alerting on
+    bypass state, fail-closed on the regulated boundary, and a hardware bypass with an explicit,
+    documented decision at each.
+  </p>
+  <p>
+    Then add the detail interviewers wait for: <strong>redundancy changes the calculus.</strong> With a
+    properly designed HA pair you get much of fail-closed's security with much of fail-open's
+    availability — so the real answer is often "fail-closed, but only because I have a second one".
+  </p>
+</div>
+
+<h3>Tuning is the work, and the base rate is why</h3>
+<p>
+  Enabling every signature at block is the single most common way to make an IPS useless, and the reason
+  is arithmetic rather than opinion. A sensor sees a very large number of benign flows and a very small
+  number of malicious ones. Even a small false-positive rate applied to a huge benign population produces
+  far more false alerts than true ones — so an untuned sensor generates a queue nobody can work, and the
+  organisational response is to stop looking, or to bypass it.
+</p>
+<table>
+  <thead><tr><th>Phase</th><th>Action</th><th>Exit criterion</th></tr></thead>
+  <tbody>
+    <tr><td>1 · Alert only</td><td>Deploy inline but with every signature in alert mode.</td><td>You know your normal traffic and your noisiest signatures.</td></tr>
+    <tr><td>2 · Block the unambiguous</td><td>Move critical-severity, exploit-specific signatures to block.</td><td>No application breakage for a full business cycle.</td></tr>
+    <tr><td>3 · Target the unpatchable</td><td>Block aggressively in front of assets you cannot patch quickly.</td><td>Virtual patching coverage documented per asset class.</td></tr>
+    <tr><td>4 · Tune continuously</td><td>Review the top talkers by signature monthly; disable or scope what is noise.</td><td>An alert queue an analyst can actually clear.</td></tr>
+  </tbody>
+</table>
+<p>
+  One nuance worth stating: an exception should be <strong>scoped, not global</strong>. If a signature
+  false-positives on one application, disable it for that source and destination rather than
+  estate-wide — otherwise a single noisy application quietly removes a control everywhere.
+</p>
+
+<h3>Evasion, and why normalisation exists</h3>
+<p>
+  Signatures match patterns in a byte stream, so the classic evasions all attack the reassembly of that
+  stream rather than the pattern itself.
+</p>
+<table>
+  <thead><tr><th>Evasion</th><th>Idea</th><th>Countermeasure</th></tr></thead>
+  <tbody>
+    <tr><td>Fragmentation</td><td>Split the payload so no single packet contains the signature.</td><td>Full reassembly before inspection.</td></tr>
+    <tr><td>Session splicing</td><td>Deliver the attack a few bytes per segment.</td><td>Stream reassembly with sensible timeouts.</td></tr>
+    <tr><td>TTL manipulation</td><td>Send packets that reach the sensor but expire before the host, so sensor and host see different streams.</td><td>Target-based reassembly, and knowing your topology.</td></tr>
+    <tr><td>Encoding and obfuscation</td><td>URL encoding, case games, alternative character sets.</td><td>Canonicalisation before matching.</td></tr>
+    <tr><td>Overlapping fragments</td><td>Send fragments that overlap so sensor and host resolve them differently.</td><td>Reassemble the way the target OS does.</td></tr>
+  </tbody>
+</table>
+<p>
+  The theme is worth naming out loud: <strong>every one of these works by making the sensor and the
+  target disagree about what the traffic is.</strong> Normalisation is the defence, and it costs
+  performance, which is why sensor sizing is a security decision and not only a capacity one.
+</p>
+
+<div class="callout bad">
+  <span class="t">The blind spot that dominates modern design</span>
+  <p>
+    The overwhelming majority of traffic is now TLS-encrypted, and a signature engine cannot match
+    patterns it cannot read. So an IPS at the internet edge without decryption is inspecting a small
+    minority of what passes it, while the dashboard reports it as healthy and enabled.
+  </p>
+  <p>
+    You have three options and should be able to price all three: <strong>decrypt</strong> and accept the
+    cost, privacy and breakage — see <a href="tls-inspection.html">TLS inspection</a>;
+    <strong>move inspection to the endpoint</strong>, where the data is already plaintext, which is much
+    of why EDR displaced network inspection for client traffic; or <strong>inspect metadata</strong> —
+    reputation, certificate details, JA3/JA4 client fingerprints, flow shape and timing — which is what
+    NDR products do and which works without breaking anything.
+  </p>
+</div>
+
+<h3>Where it sits relative to everything else</h3>
+<table>
+  <thead><tr><th>Control</th><th>Operates on</th><th>Best at</th></tr></thead>
+  <tbody>
+    <tr><td><strong>NGFW policy</strong></td><td>Zones, addresses, applications</td><td>Deciding whether the conversation is allowed at all. See <a href="firewall-policy.html">firewall policy</a>.</td></tr>
+    <tr><td><strong>IPS</strong></td><td>Packet and stream contents of allowed traffic</td><td>Known exploits against known vulnerabilities. Virtual patching.</td></tr>
+    <tr><td><strong>WAF</strong></td><td>Decrypted HTTP semantics — parameters, headers, body</td><td>Application logic attacks: injection, traversal, deserialisation. See <a href="waf.html">WAF</a>.</td></tr>
+    <tr><td><strong>EDR</strong></td><td>Process, file and memory behaviour on the host</td><td>What happens after delivery, and it sees plaintext.</td></tr>
+    <tr><td><strong>NDR</strong></td><td>Flow metadata across the estate</td><td>Lateral movement and beaconing, including inside encrypted traffic.</td></tr>
+  </tbody>
+</table>
+<p>
+  The layering answer interviewers are listening for: IPS and WAF are not alternatives. An IPS is
+  generic and protocol-wide; a WAF understands one protocol deeply and sits after decryption. An IPS will
+  not catch a business-logic flaw in your application, and a WAF will not catch an exploit against your
+  SMB service.
+</p>
+
+<h3>Vendor mapping</h3>
+<table>
+  <thead><tr><th>Product</th><th>What it is</th></tr></thead>
+  <tbody>
+    <tr><td>Palo Alto vulnerability protection</td><td>IPS as a security profile attached to allow rules — so it only inspects traffic policy already permitted.</td></tr>
+    <tr><td>Snort / Suricata</td><td>Open-source engines; the rule syntax most signature discussion assumes. Suricata does multi-threading and richer protocol parsing.</td></tr>
+    <tr><td>Cisco Firepower</td><td>Snort-based inspection integrated with ASA or FTD.</td></tr>
+    <tr><td>Zeek</td><td>Not signature matching — protocol logging and network security monitoring. Excellent IDS-side telemetry.</td></tr>
+    <tr><td>Cloud managed IPS</td><td>AWS Network Firewall and Azure Firewall Premium both wrap Suricata-style rules; placement is via route tables rather than cabling.</td></tr>
+  </tbody>
+</table>
+<p>
+  The Palo Alto row carries a point worth repeating from the
+  <a href="firewall-policy.html">firewall policy</a> page: because profiles attach to allow rules, an
+  allow rule with no profile is traffic permitted <em>and never inspected</em>. Threat prevention can be
+  licensed, enabled and still not applied to your most permissive rule.
+</p>
+
+<h2>The interview angle</h2>
+
+<div class="callout ok">
+  <span class="t">"Would you deploy IPS inline or out of band, and why?"</span>
+  <p>
+    "Both, at different boundaries, and I would decide per boundary rather than for the estate. Inline
+    where I need to stop things and can accept being in the path — in front of assets I cannot patch
+    quickly, which is where an IPS earns most of its value as a virtual patching control. Out of band
+    where the traffic is business-critical and I have not yet earned the right to break it, or where I
+    mainly want telemetry."
+  </p>
+  <p>
+    "On rollout, inline but alert-only first, then promote the unambiguous exploit signatures to block
+    once I have seen a full business cycle without breakage, with exceptions scoped to a source and
+    destination rather than disabled globally. On failure mode: fail-open at the internet edge with loud
+    alerting on bypass state, fail-closed on the regulated boundary — and honestly, fail-closed is only
+    defensible because there is a second device."
+  </p>
+  <p>
+    "And I would flag the real limitation before being asked: most of that traffic is encrypted, so
+    without decryption the sensor sees a fraction of it. That is a deliberate decision between decrypting,
+    pushing inspection to the endpoint, or relying on metadata and reputation — not something to leave
+    implicit."
+  </p>
+</div>
+
+<div class="callout info">
+  <span class="t">Likely follow-ups</span>
+  <p>
+    <em>"Why not enable every signature at block?"</em> — Base rates. A small false-positive rate against
+    a large benign population buries the true positives, and the organisation responds by bypassing the
+    device.
+  </p>
+  <p>
+    <em>"Do you still need IPS if you have EDR?"</em> — They cover different ground. EDR sees plaintext
+    and post-delivery behaviour but not the appliances, OT and embedded devices you cannot install an
+    agent on. IPS covers exactly those.
+  </p>
+  <p>
+    <em>"How does an attacker get past a signature?"</em> — By making the sensor and the target disagree
+    about the stream: fragmentation, splicing, TTL games, encoding. Normalisation is the answer, and it
+    costs throughput.
+  </p>
+  <p>
+    <em>"Where does IPS sit relative to the WAF?"</em> — IPS is protocol-wide and generic; the WAF
+    understands HTTP deeply and sits after TLS termination. Neither replaces the other.
+  </p>
+</div>
+
+<div class="prevnext" data-prevnext></div>
+
+<footer class="site">
+  Part of a security architecture study set. Diagrams are deliberate simplifications.
+</footer>
+
+</div>
+
+<script src="assets/app.js"></script>
+<script>
+const nodes = [...document.querySelectorAll('#path .node')];
+const links = [...document.querySelectorAll('#path .link')];
+const tapleg = document.getElementById('tapleg');
+const sensor = document.getElementById('sensor');
+const verdictEl = document.getElementById('verdict');
+const clockEl = document.getElementById('clock');
+
+function n(i, c) { if (nodes[i]) nodes[i].className = 'node ' + c; }
+function l(i, c) { if (links[i]) links[i].className = 'link ' + c; }
+function tap(on) { tapleg.className = on ? 'tapleg live' : 'tapleg'; sensor.className = on ? 'sensor on' : 'sensor'; }
+function v(html) { verdictEl.innerHTML = html; }
+function clock(html, ok) { clockEl.className = ok ? 'clock ok' : 'clock'; clockEl.innerHTML = html; }
+
+/* The inline node is only meaningful in scenario 1; relabel per scenario. */
+function label(i, t, s) {
+  nodes[i].querySelector('.nt').textContent = t;
+  nodes[i].querySelector('.ns').textContent = s;
+}
+
+let SC = 0;
+function reset() {
+  nodes.forEach((x) => (x.className = 'node'));
+  links.forEach((x) => (x.className = 'link'));
+  tap(false);
+  v('');
+  clock('');
+  if (SC === 1) label(2, 'Inline IPS', 'in the path');
+  else label(2, 'Switch', 'SPAN source');
+  sensor.querySelector('.st').textContent = SC === 1 ? 'IDS sensor (also present)' : 'IDS sensor';
+}
+
+/* ---- Scenario 0: IDS, out of band ---- */
+const IDS = [
+  { title: 'An exploit attempt arrives',
+    body: 'A request carrying an exploit for a known CVE on a server that is two patch cycles behind. The sensor is on a SPAN port, so it will receive a <em>copy</em> of this traffic — not the traffic itself.',
+    apply: () => { n(0, 'hit'); l(0, 'live'); v('<span class="t">t+0ms</span>  inbound tcp/443 → 10.60.2.11  <span class="sig">payload matches CVE-2024-XXXX</span>'); clock('time to impact <b>0 ms</b>'); } },
+  { title: 'The firewall permits it — correctly',
+    body: 'This is allowed traffic to a published service. The firewall has no reason to object: the conversation is legitimate, only the contents are not. That is exactly the gap an IPS or IDS exists to fill.',
+    apply: () => { n(0, 'hit'); n(1, 'on'); l(0, 'live'); l(1, 'live'); v('<span class="t">t+1ms</span>  rule 30 <span class="allow">allow</span> — zone pair and application both legitimate'); clock('time to impact <b>1 ms</b>'); } },
+  { title: 'The switch copies the traffic to the sensor',
+    body: 'The packets continue to the server <strong>and</strong> a copy goes to the sensor. Both happen — the copy does not delay or gate the original. That is the whole meaning of "out of band".',
+    apply: () => { n(0, 'hit'); n(1, 'on'); n(2, 'on'); l(0, 'live'); l(1, 'live'); l(2, 'live'); tap(true); v('<span class="t">t+1ms</span>  SPAN copy → sensor<br><span class="t">t+1ms</span>  original packet continues to server'); clock('time to impact <b>1 ms</b>'); } },
+  { title: 'The exploit lands',
+    body: 'The server processes the request before the sensor has finished analysing the copy. There was never a moment when the IDS could have intervened, because it was never in the path.',
+    apply: () => { n(0, 'hit'); n(1, 'on'); n(2, 'on'); n(3, 'hit'); l(0, 'live'); l(1, 'live'); l(2, 'live'); tap(true); v('<span class="t">t+3ms</span>  server: request processed<br><span class="drop">t+3ms  exploit successful — shell established</span>'); clock('time to impact <b>3 ms</b>'); } },
+  { title: 'The alert fires — afterwards',
+    body: 'A high-severity alert with the CVE, the source, the target and full packet capture. Genuinely useful information, arriving <strong>after</strong> the event. The IDS did its job perfectly; its job just never included stopping anything.',
+    apply: () => { n(0, 'hit'); n(1, 'on'); n(2, 'on'); n(3, 'hit'); l(0, 'live'); l(1, 'live'); l(2, 'live'); tap(true); v('<span class="t">t+240ms</span>  <span class="warn">ALERT critical</span> CVE-2024-XXXX exploit attempt<br><span class="t">          </span>  src 198.51.100.9 → dst 10.60.2.11  pcap attached'); clock('alert at <b>240 ms</b> · impact was at 3 ms'); } },
+  { title: 'The value of an IDS is the response process',
+    body: 'That alert is worth exactly what the process around it is worth. If it lands in a queue reviewed weekly, the sensor has produced an audit trail of a breach rather than a defence. <strong>Detection without response is documentation</strong> — and it is why "we have an IDS" is not an answer to "how are you protected?"',
+    apply: () => { n(0, 'hit'); n(1, 'on'); n(2, 'on'); n(3, 'hit'); tap(true); l(0, 'live'); l(1, 'live'); l(2, 'live'); v('<span class="t">t+240ms</span>  <span class="warn">ALERT critical</span> → SIEM → analyst queue<br><span class="t">          </span>  <span class="t">mean time to triage: hours to days</span>'); clock('alert at <b>240 ms</b> · impact was at 3 ms'); } },
+];
+
+/* ---- Scenario 1: IPS inline ---- */
+const IPS = [
+  { title: 'Same exploit, different topology',
+    body: 'Identical traffic. The only change is that the sensor is now <strong>in</strong> the path rather than beside it, which means it holds the packet instead of receiving a copy of it.',
+    apply: () => { n(0, 'hit'); l(0, 'live'); v('<span class="t">t+0ms</span>  inbound tcp/443 → 10.60.2.11  <span class="sig">payload matches CVE-2024-XXXX</span>'); clock('time to impact <b>0 ms</b>'); } },
+  { title: 'The firewall allows it, as before',
+    body: 'Policy is unchanged and still correct. The IPS runs as a profile on that allow rule — which is worth remembering, because it means traffic the firewall <em>denies</em> is never inspected, and traffic allowed by a rule with no profile is never inspected either.',
+    apply: () => { n(0, 'hit'); n(1, 'on'); l(0, 'live'); l(1, 'live'); v('<span class="t">t+1ms</span>  rule 30 <span class="allow">allow</span> + vulnerability-protection profile attached'); clock('time to impact <b>1 ms</b>'); } },
+  { title: 'Reassembly, normalisation, then matching',
+    body: 'The stream is reassembled and canonicalised <em>before</em> the pattern match, which is what defeats fragmentation and encoding evasions. This is also where the throughput cost lives — inspection is not free, and sizing it is a security decision.',
+    apply: () => { n(0, 'hit'); n(1, 'on'); n(2, 'on'); l(0, 'live'); l(1, 'live'); v('<span class="t">t+2ms</span>  reassemble 4 segments → canonicalise → match<br><span class="sig">t+2ms  signature 31337 — CVE-2024-XXXX  severity critical</span>'); clock('time to impact <b>2 ms</b>'); } },
+  { title: 'Dropped before delivery',
+    body: 'The session is reset and the packet is discarded. The server never processes the request, so there is nothing to remediate, nothing to forensicate and no incident to declare. <strong>This is the entire difference one letter makes.</strong>',
+    apply: () => { n(0, 'hit'); n(1, 'on'); n(2, 'hit'); n(3, 'safe'); l(0, 'live'); l(1, 'live'); l(2, 'cut'); v('<span class="drop">t+2ms  action: drop + reset-both</span><br><span class="allow">t+2ms  server never saw the request</span>'); clock('blocked at <b>2 ms</b> · no impact', true); } },
+  { title: 'Now the cost side — a false positive',
+    body: 'A month later a legitimate application update produces traffic that matches an aggressive signature. The IPS does exactly what it was told and drops it. <strong>You have just caused an outage with a security control</strong>, and this is the moment that determines whether the IPS survives politically.',
+    apply: () => { n(0, 'on'); n(1, 'on'); n(2, 'hit'); n(3, 'safe'); l(0, 'clean'); l(1, 'clean'); l(2, 'cut'); v('<span class="t">t+0ms</span>  legitimate app traffic, business hours<br><span class="drop">t+2ms  signature 44120 (generic) → drop</span><br><span class="warn">          incident: payments API failing for all users</span>'); clock('outage caused by <b>the control</b>'); } },
+  { title: 'The fix is a scoped exception, not a global one',
+    body: 'Disable the signature for <em>that</em> source and destination pair, not estate-wide. A global exception means one noisy application quietly removes a control everywhere, and nobody will remember why in a year.',
+    apply: () => { n(0, 'on'); n(1, 'on'); n(2, 'on'); n(3, 'safe'); l(0, 'clean'); l(1, 'clean'); l(2, 'clean'); v('<span class="allow">exception: signature 44120 → alert-only</span><br><span class="t">scope: src payments-tier, dst partner-api  ← not global</span><br><span class="t">review date set, owner named</span>'); clock('control retained, outage resolved', true); } },
+  { title: 'And what happens when the box itself dies',
+    body: 'An inline device is a new single point of failure, so the design must already have chosen: <strong>fail-open</strong> keeps traffic flowing uninspected, <strong>fail-closed</strong> stops traffic to preserve the control. Neither is universally right — decide per boundary, and alert loudly on bypass state, or you will run uninspected for weeks without knowing.',
+    apply: () => { n(0, 'on'); n(1, 'on'); n(2, 'blind'); n(3, 'on'); l(0, 'clean'); l(1, 'clean'); l(2, 'clean'); v('<span class="warn">IPS hardware bypass engaged</span><br><span class="t">fail-open : traffic flows, inspection gone (edge default)</span><br><span class="t">fail-closed: traffic stops, control preserved (PCI boundary)</span>'); clock('decide this <b>before</b> 3am'); } },
+];
+
+/* ---- Scenario 2: encrypted ---- */
+const ENC = [
+  { title: 'The same attack inside TLS',
+    body: 'Identical exploit, identical target, identical inline IPS with identical signatures. The only difference is that the payload is now inside an encrypted session — which is the normal case, not the exception.',
+    apply: () => { n(0, 'hit'); l(0, 'live'); v('<span class="t">t+0ms</span>  TLS 1.3 handshake → application data<br><span class="t">          payload: opaque ciphertext</span>'); clock('time to impact <b>0 ms</b>'); } },
+  { title: 'The firewall can still do its job',
+    body: 'Zones, addresses and even the application can largely still be determined — from SNI, certificate details and traffic shape. Policy still works. <strong>It is content inspection specifically that breaks</strong>, and that distinction matters.',
+    apply: () => { n(0, 'hit'); n(1, 'on'); l(0, 'live'); l(1, 'live'); v('<span class="t">t+1ms</span>  rule 30 <span class="allow">allow</span> — SNI api.example.com, app ssl'); clock('time to impact <b>1 ms</b>'); } },
+  { title: 'The signature engine has nothing to match',
+    body: 'Reassembly works fine; the reassembled bytes are ciphertext. There is no pattern to find, no canonicalisation that helps, and no severity to assign. <strong>The IPS reports healthy and enabled while inspecting nothing.</strong>',
+    apply: () => { n(0, 'hit'); n(1, 'on'); n(2, 'blind'); l(0, 'live'); l(1, 'live'); v('<span class="t">t+2ms</span>  reassemble → <span class="warn">ciphertext, no match possible</span><br><span class="t">          signatures evaluated: 0 of 9,400 applicable</span>'); clock('time to impact <b>2 ms</b>'); } },
+  { title: 'The exploit lands, and the dashboard stays green',
+    body: 'This is the dangerous part. There is no alert, no drop, and no error — the device is working exactly as designed. A posture report will say threat prevention is licensed and enabled, and it will be true and useless.',
+    apply: () => { n(0, 'hit'); n(1, 'on'); n(2, 'blind'); n(3, 'hit'); l(0, 'live'); l(1, 'live'); l(2, 'live'); v('<span class="drop">t+4ms  exploit successful</span><br><span class="t">t+4ms  IPS log: session allowed, no threat detected</span><br><span class="t">        no alert generated — nothing was wrong</span>'); clock('silent failure — <b>no alert at all</b>'); } },
+  { title: 'Option one — decrypt',
+    body: 'Terminate and re-encrypt so the engine sees plaintext. It works, and it costs: throughput, a trust-store dependency on every client, breakage on pinned applications, and a privacy and legal conversation about categories you must not decrypt. See <a href="tls-inspection.html">TLS inspection</a>.',
+    apply: () => { n(0, 'hit'); n(1, 'on'); n(2, 'hit'); n(3, 'safe'); l(0, 'live'); l(1, 'live'); l(2, 'cut'); v('<span class="allow">decrypt → inspect → re-encrypt</span><br><span class="sig">signature 31337 matched → drop</span><br><span class="t">cost: throughput, pinning breakage, privacy exclusions</span>'); clock('blocked, at a price', true); } },
+  { title: 'Options two and three — move, or use metadata',
+    body: 'Inspect at the <strong>endpoint</strong>, where data is already plaintext — much of why EDR displaced network inspection for client traffic. Or inspect <strong>metadata</strong>: reputation, certificate and JA3/JA4 fingerprints, flow shape, timing and beaconing. Metadata breaks nothing and needs no keys, which is why it is the pragmatic answer for the traffic you decide not to decrypt.',
+    apply: () => { n(0, 'hit'); n(1, 'on'); n(2, 'on'); n(3, 'safe'); l(0, 'live'); l(1, 'clean'); l(2, 'clean'); tap(true); v('<span class="allow">endpoint: EDR sees plaintext post-decryption</span><br><span class="allow">network: JA3 fingerprint + reputation + beacon analysis</span><br><span class="t">no decryption, no breakage — lower fidelity, still useful</span>'); clock('layered, nothing broken', true); } },
+  { title: 'The architect answer is a documented split',
+    body: 'Not "we decrypt" or "we do not", but a stated policy: decrypt what you can and must, exclude the categories you legally should not, put EDR on everything that takes an agent, and cover the remainder with metadata analysis. Then say out loud <em>which</em> traffic falls into each bucket — that specificity is what separates a real design from a slogan.',
+    apply: () => { n(0, 'hit'); n(1, 'on'); n(2, 'on'); n(3, 'safe'); l(0, 'live'); l(1, 'clean'); l(2, 'clean'); tap(true); v('<span class="t">decrypt      :</span> <span class="allow">outbound web, unpinned, non-excluded categories</span><br><span class="t">exclude      :</span> <span class="warn">health, finance, legal — policy driven</span><br><span class="t">endpoint     :</span> <span class="allow">all managed devices</span><br><span class="t">metadata only:</span> <span class="allow">OT, appliances, pinned apps</span>'); clock('coverage decided deliberately', true); } },
+];
+
+const SETS = [IDS, IPS, ENC];
+const stepper = new Stepper({ steps: SETS[0], reset, delay: 2900 });
+
+document.querySelectorAll('#scenarios .sc').forEach((b) => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('#scenarios .sc').forEach((x) => x.classList.remove('on'));
+    b.classList.add('on');
+    SC = +b.dataset.s;
+    stepper.load(SETS[SC]);
+  });
+});
+</script>
+</body>
+</html>

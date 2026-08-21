@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cloud network security — Security Concepts</title>
+<meta name="description" content="Security groups versus NACLs and why stateless return traffic breaks, why VPC peering is not transitive, and how a private subnet exfiltrates to an attacker's bucket. Route tables, endpoints and centralised egress.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<style>
+  .pipe-row { display: flex; gap: 5px; margin-bottom: 14px; }
+  .pstage {
+    flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 9px;
+    background: var(--bg-raise); padding: 9px 5px; text-align: center;
+    transition: all .3s var(--ease);
+  }
+  .pstage .pn { font-size: .58rem; color: var(--text-3); font-weight: 600; letter-spacing: .04em; }
+  .pstage .pl { font-size: .66rem; color: var(--text-2); font-weight: 560; margin-top: 3px; line-height: 1.3; }
+  .pstage.on { border-color: var(--accent); background: #16233c; transform: translateY(-3px); }
+  .pstage.pass { border-color: var(--ok); background: rgba(74,222,128,.07); }
+  .pstage.pass .pl { color: var(--ok); }
+  .pstage.block { border-color: var(--bad); background: rgba(248,113,113,.11); }
+  .pstage.block .pl { color: var(--bad); }
+  .pstage.auto { border-color: var(--violet); background: rgba(167,139,250,.1); }
+  .pstage.auto .pl { color: #c4b5fd; }
+  .pstage.skip { opacity: .25; }
+
+  .dirbar {
+    display: flex; align-items: center; gap: 9px; margin-bottom: 11px;
+    font: 700 .62rem var(--sans); letter-spacing: .08em; text-transform: uppercase;
+    color: var(--text-3);
+  }
+  .dirbar .pill {
+    padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line);
+    background: var(--bg-raise); color: var(--text-3);
+  }
+  .dirbar .pill.on { border-color: var(--accent); color: var(--text); background: #16233c; }
+
+  /* VPC topology for the peering scenario. */
+  .vpcs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; align-items: stretch; }
+  .vpc {
+    border: 1px solid var(--line); border-radius: 10px; background: rgba(19,24,36,.5);
+    padding: 9px 8px; text-align: center; transition: all .3s var(--ease);
+  }
+  .vpc .vt { font: 700 .62rem var(--sans); color: var(--text-2); }
+  .vpc .vc { font: 500 .56rem var(--mono); color: var(--text-3); margin-top: 3px; }
+  .vpc.on { border-color: var(--accent); background: #16233c; }
+  .vpc.src { border-color: var(--violet); }
+  .vpc.ok { border-color: var(--ok); background: rgba(74,222,128,.08); }
+  .vpc.no { border-color: var(--bad); background: rgba(248,113,113,.1); }
+  .peers { display: flex; gap: 8px; margin-top: 9px; }
+  .peer {
+    flex: 1; text-align: center; font: 600 .56rem var(--mono);
+    color: var(--text-3); border-top: 2px dashed var(--line); padding-top: 5px;
+    transition: all .3s var(--ease);
+  }
+  .peer.live { border-top-color: var(--ok); color: #86efac; border-top-style: solid; }
+  .peer.dead { border-top-color: var(--bad); color: #fca5a5; }
+
+  .rt {
+    margin-top: 13px; font-family: var(--mono); font-size: .67rem; line-height: 1.85;
+    border: 1px dashed var(--line); border-radius: 8px; padding: 9px 11px;
+    color: var(--text-3); min-height: 76px;
+  }
+  .rt .k { color: #7dd3fc; }
+  .rt .ok { color: var(--ok); }
+  .rt .bad { color: var(--bad); }
+  .rt .wn { color: var(--warn); }
+  .rt .vi { color: #c4b5fd; }
+
+  @media (max-width: 700px) {
+    .pipe-row { flex-wrap: wrap; } .pstage { flex: 1 1 30%; }
+    .vpcs { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar"><div class="topbar-in">
+  <a class="brand" href="index.html">← Security Concepts</a>
+  <div class="spacer"></div>
+  <nav></nav>
+</div></div>
+
+<div class="wrap">
+
+<header class="page">
+  <div class="eyebrow" data-eyebrow></div>
+  <h1>Cloud network security</h1>
+  <p class="lede">
+    For anyone who has spent years on firewalls and switches, cloud networking is disorienting in a
+    specific way: the concepts survive, but almost every habit built around them stops applying. There is
+    no cable to tap, no rule order to rely on, and no deny rule to write.
+  </p>
+</header>
+
+<div class="analogy">
+  <span class="tag">The analogy</span>
+  <p>
+    You have moved from <strong>a building you own</strong> into a <strong>serviced office tower</strong>.
+  </p>
+  <p>
+    In your own building you could run a cable anywhere, put a physical device in any path, and clip a tap
+    onto a link to see what was on it. In the tower, the risers and the wiring belong to the landlord. You
+    get the sockets they provide, and if you want traffic to pass through an inspection device in your own
+    room, you cannot lay a cable — <strong>you have to ask the building to route it that way</strong>.
+  </p>
+  <p>
+    That is the whole shift. <em>Routing becomes a configuration entry rather than a physical fact.</em>
+    Which is worse in one respect — you cannot see what you have not explicitly arranged to see — and
+    genuinely better in another: nobody can quietly plug something into your network, and the entire family
+    of layer 2 attacks you used to worry about simply does not exist here.
+  </p>
+</div>
+
+<div class="stage-wrap">
+  <div class="scenarios" id="scenarios">
+    <button class="sc on" data-s="0">Security group vs NACL</button>
+    <button class="sc" data-s="1">Peering is not transitive</button>
+    <button class="sc" data-s="2">Exfiltration from a private subnet</button>
+  </div>
+
+  <div class="stage">
+    <div id="viewPipe">
+      <div class="dirbar" id="dirbar">
+        <span class="pill" id="pIn">inbound</span>
+        <span class="pill" id="pOut">return</span>
+      </div>
+      <div class="pipe-row" id="pipe">
+        <div class="pstage"><div class="pn">1</div><div class="pl">IGW</div></div>
+        <div class="pstage"><div class="pn">2</div><div class="pl">Route<br>table</div></div>
+        <div class="pstage"><div class="pn">3</div><div class="pl">NACL<br>subnet</div></div>
+        <div class="pstage"><div class="pn">4</div><div class="pl">Security<br>group</div></div>
+        <div class="pstage"><div class="pn">5</div><div class="pl">ENI<br>instance</div></div>
+      </div>
+    </div>
+
+    <div id="viewVpc" hidden>
+      <div class="vpcs">
+        <div class="vpc" data-v="0"><div class="vt">VPC A</div><div class="vc">10.1.0.0/16<br>app</div></div>
+        <div class="vpc" data-v="1"><div class="vt">VPC B</div><div class="vc">10.2.0.0/16<br>shared services</div></div>
+        <div class="vpc" data-v="2"><div class="vt">VPC C</div><div class="vc">10.3.0.0/16<br>data</div></div>
+      </div>
+      <div class="peers">
+        <div class="peer" data-p="0">A ↔ B peered</div>
+        <div class="peer" data-p="1">B ↔ C peered</div>
+      </div>
+    </div>
+
+    <div class="rt" id="rt"></div>
+  </div>
+
+  <div class="controls">
+    <button class="btn primary" id="bPlay">Play</button>
+    <button class="btn" id="bPrev">Back</button>
+    <button class="btn" id="bNext">Step</button>
+    <button class="btn" id="bReset">Reset</button>
+    <div class="dots" id="dots"></div>
+  </div>
+
+  <div class="caption">
+    <div class="step-title" id="stepTitle">Ready</div>
+    <div class="step-body" id="stepBody"></div>
+  </div>
+</div>
+
+<h2>What is actually happening</h2>
+
+<p>
+  Two filters, and almost every cloud networking interview question touches the difference between them.
+</p>
+
+<table>
+  <thead><tr><th></th><th>Security group</th><th>Network ACL</th></tr></thead>
+  <tbody>
+    <tr><td>Attached to</td><td>An ENI — so effectively per instance</td><td>A subnet — so every instance in it</td></tr>
+    <tr><td>State</td><td><strong>Stateful</strong> — return traffic is automatic</td><td><strong>Stateless</strong> — you must permit the return direction yourself</td></tr>
+    <tr><td>Rule order</td><td><strong>None.</strong> All rules are evaluated together</td><td>Numbered, lowest first, first match wins</td></tr>
+    <tr><td>Deny rules</td><td><strong>Impossible.</strong> Allow-only, default deny</td><td>Supported, and the only place you can express one</td></tr>
+    <tr><td>Can reference</td><td>CIDRs, prefix lists, <strong>and other security groups</strong></td><td>CIDRs only</td></tr>
+    <tr><td>Good for</td><td>Nearly all workload policy</td><td>Coarse subnet-wide denies — blocking a hostile range</td></tr>
+  </tbody>
+</table>
+
+<div class="callout warn">
+  <span class="t">Three habits you have to unlearn</span>
+  <p>
+    <strong>"Put the deny above the allow."</strong> There is no order in a security group and no deny
+    action at all. A security group is a union of permissions. If you need a deny, you need a NACL, a
+    firewall, or a policy layer above.
+  </p>
+  <p>
+    <strong>"I will tap the link."</strong> There is no link. Traffic mirroring exists, but it is a
+    configured feature per interface with its own cost, not something you clip on. Your default telemetry
+    is <strong>flow logs</strong>: metadata, no payload.
+  </p>
+  <p>
+    <strong>"I will put the firewall in the path."</strong> You put it in the <em>route table</em>. There
+    is no in-path unless routing says so, which is why cloud inspection designs are all variations on
+    forcing traffic through a hub.
+  </p>
+</div>
+
+<div class="callout info">
+  <span class="t">The best idea in cloud networking: reference the group, not the address</span>
+  <p>
+    A security group rule can permit <em>another security group</em> as its source. So the rule becomes
+    "the web tier may reach the database tier on 5432" — not "10.1.2.0/24 may reach 10.1.5.0/24". Instances
+    scale in and out, addresses change, and the rule never needs editing.
+  </p>
+  <p>
+    This is identity-based <a href="segmentation.html">micro-segmentation</a> with no agent and no extra
+    product, and it is the single highest-value habit to bring to a cloud design. If you see CIDR-based
+    security groups inside a VPC, that is usually someone applying on-premises habits.
+  </p>
+</div>
+
+<h3>What a private subnet actually is</h3>
+<p>
+  There is no attribute marking a subnet private. <strong>A subnet is public if and only if its route
+  table has a route to an internet gateway.</strong> That is the entire definition, and it explains a
+  large share of real cloud incidents: someone associates the wrong route table and a "private" subnet is
+  now internet-facing, with nothing renamed and no alarm raised.
+</p>
+<table>
+  <thead><tr><th>Path</th><th>Direction</th><th>Note</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Internet gateway</strong></td><td>Both</td><td>Makes the subnet public. Inbound still requires a public address and permissive SG.</td></tr>
+    <tr><td><strong>NAT gateway</strong></td><td>Outbound only</td><td>Instances reach the internet; the internet cannot initiate back. This is the usual "private" pattern — and note it grants <em>unrestricted egress</em> by default.</td></tr>
+    <tr><td><strong>Gateway endpoint</strong></td><td>To S3 and DynamoDB</td><td>A route table entry. Free, and keeps that traffic off the internet path entirely.</td></tr>
+    <tr><td><strong>Interface endpoint</strong><br><span class="muted">PrivateLink</span></td><td>To a specific service</td><td>An ENI in your subnet with a private address. Has its own security group and supports an endpoint policy.</td></tr>
+  </tbody>
+</table>
+
+<div class="callout bad">
+  <span class="t">The egress problem, which is the real one</span>
+  <p>
+    A NAT gateway gives every instance in the subnet unrestricted outbound access to the entire internet.
+    Most estates run this way, and it means a compromised workload can reach any destination it likes —
+    command and control, or an attacker-controlled bucket.
+  </p>
+  <p>
+    Egress filtering is genuinely harder in cloud than on-premises, because the services you legitimately
+    need are themselves on shared public infrastructure with changing addresses. You cannot write a
+    sensible IP allow-list for them. The workable answers are: <strong>endpoints</strong> so that service
+    traffic never uses the internet path at all, a <strong>proxy or DNS-based egress firewall</strong> that
+    filters on name rather than address, and <strong>endpoint policies</strong> to constrain which
+    accounts and resources may be reached through those endpoints.
+  </p>
+</div>
+
+<h3>Connecting VPCs, and the transitivity trap</h3>
+<table>
+  <thead><tr><th>Mechanism</th><th>Shape</th><th>Watch out for</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><strong>VPC peering</strong></td>
+      <td>One to one</td>
+      <td><strong>Not transitive.</strong> A–B and B–C does not give A–C. At scale you need n(n−1)/2 peerings, and route tables in every VPC.</td>
+    </tr>
+    <tr>
+      <td><strong>Transit gateway</strong></td>
+      <td>Hub and spoke</td>
+      <td>Transitive by default, which is the point and the risk. Use separate <strong>route tables per attachment</strong> or every spoke reaches every other spoke.</td>
+    </tr>
+    <tr>
+      <td><strong>PrivateLink</strong></td>
+      <td>Service exposure, one direction</td>
+      <td>Exposes a single service rather than a network. Best choice for a partner or another business unit, since no routes are shared at all.</td>
+    </tr>
+    <tr>
+      <td><strong>Cloud WAN / hub VPC</strong></td>
+      <td>Managed backbone or DIY hub</td>
+      <td>Where centralised inspection lives. The hub is now a critical path — size and make it redundant accordingly.</td>
+    </tr>
+  </tbody>
+</table>
+<p>
+  The transit gateway row is where architects get separated from operators. A transit gateway with one
+  default route table is a flat network with extra steps — precisely the mistake the
+  <a href="segmentation.html">segmentation</a> page warns about with VXLAN. The design is one route table
+  per security domain, so spokes reach the shared-services hub without reaching each other.
+</p>
+
+<h3>Where to put inspection when there is no cable</h3>
+<p>
+  If you want L7 inspection, TLS decryption or an IPS in a cloud path, you have to construct the path.
+  Three patterns, roughly in order of maturity:
+</p>
+<table>
+  <thead><tr><th>Pattern</th><th>How</th><th>Notes</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Centralised inspection VPC</strong></td><td>Transit gateway sends all inter-VPC and egress traffic through an inspection VPC holding firewalls behind a Gateway Load Balancer.</td><td>The standard enterprise pattern. Gateway Load Balancer exists specifically because appliances need transparent insertion, and it preserves the original addressing.</td></tr>
+    <tr><td><strong>Managed cloud firewall</strong></td><td>AWS Network Firewall or Azure Firewall as a route-table target.</td><td>Far less to operate; less capable than the NGFW you already know. Suricata-style rules rather than App-ID.</td></tr>
+    <tr><td><strong>Distributed, per-VPC</strong></td><td>Inspection in each VPC, or agents on workloads.</td><td>No hairpin and blast-radius isolation, at the cost of many more things to manage.</td></tr>
+  </tbody>
+</table>
+<p>
+  The same hairpinning trade-off from the segmentation page applies, with an added twist:
+  <strong>in cloud you pay per gigabyte for cross-zone and cross-VPC traffic</strong>, so routing all
+  east-west through a central hub has a line-item cost that shows up monthly. Mentioning that you would
+  check the data-transfer bill as part of the design is a credible, experienced detail.
+</p>
+
+<h3>What genuinely gets better</h3>
+<p>
+  It is worth being able to say what improves, not only what is harder — it signals you have adapted
+  rather than merely coped.
+</p>
+<ul>
+  <li><strong>Layer 2 attacks are gone.</strong> No promiscuous mode, no ARP spoofing, no MAC flooding, no rogue switch. The hypervisor will not deliver you traffic that is not yours.</li>
+  <li><strong>Spoofing is prevented by default.</strong> A packet with a source address that is not the instance's is dropped by the fabric.</li>
+  <li><strong>Every change is an API call</strong> — logged, attributable, and reviewable in a way that a change on a switch console never was.</li>
+  <li><strong>Policy is code.</strong> Security groups in Terraform can be reviewed, tested and enforced with <a href="pipeline.html">policy-as-code</a> before they exist.</li>
+  <li><strong>Guardrails above the network.</strong> Service control policies can make an entire class of mistake impossible across an organisation — for example forbidding the creation of an internet gateway in a workload account.</li>
+</ul>
+
+<h3>Cross-cloud mapping</h3>
+<table>
+  <thead><tr><th>Concept</th><th>AWS</th><th>Azure</th><th>GCP</th></tr></thead>
+  <tbody>
+    <tr><td>The network</td><td>VPC</td><td>VNet</td><td>VPC (global, not regional)</td></tr>
+    <tr><td>Instance-level filter</td><td>Security group</td><td>NSG, with application security groups</td><td>Firewall rules, <strong>with priorities</strong></td></tr>
+    <tr><td>Subnet-level filter</td><td>NACL</td><td>NSG applied to the subnet</td><td>No separate construct</td></tr>
+    <tr><td>Forced routing</td><td>Route table</td><td>User-defined route</td><td>Routes and policy-based routing</td></tr>
+    <tr><td>Managed firewall</td><td>Network Firewall</td><td>Azure Firewall</td><td>Cloud NGFW</td></tr>
+    <tr><td>Private service access</td><td>PrivateLink / VPC endpoint</td><td>Private Endpoint</td><td>Private Service Connect</td></tr>
+    <tr><td>Hub</td><td>Transit gateway</td><td>Virtual WAN</td><td>Network Connectivity Center</td></tr>
+    <tr><td>Flow telemetry</td><td>VPC flow logs</td><td>NSG flow logs</td><td>VPC flow logs</td></tr>
+  </tbody>
+</table>
+<p>
+  Two differences worth carrying into an interview: <strong>GCP firewall rules have priorities and support
+  deny</strong>, so they behave more like a traditional rulebase than AWS security groups do; and a GCP VPC
+  is global rather than regional, which changes blast-radius reasoning. Azure VNet peering, like AWS, is
+  also non-transitive.
+</p>
+
+<h2>The interview angle</h2>
+
+<div class="callout ok">
+  <span class="t">"Design the network security for a multi-account cloud estate."</span>
+  <p>
+    "Segmentation by account first, not by subnet — an account is the strongest blast-radius boundary in
+    cloud, and service control policies let me make whole categories of mistake impossible, such as
+    forbidding internet gateways in workload accounts. Then a transit gateway hub with
+    <em>separate route tables per environment</em>, because a single default route table gives me a flat
+    network with extra steps."
+  </p>
+  <p>
+    "Within a VPC, security groups referencing other security groups rather than CIDRs, so policy reads as
+    'web tier to database tier on 5432' and survives autoscaling. NACLs only for coarse subnet-wide
+    denies, since they are stateless and I do not want to maintain ephemeral-port return rules as normal
+    practice."
+  </p>
+  <p>
+    "Egress is where I would spend the most effort, because a NAT gateway is unrestricted outbound by
+    default. Interface and gateway endpoints so service traffic never touches the internet path, endpoint
+    policies restricting which accounts and buckets are reachable, and a name-based egress filter for
+    everything else — IP allow-lists do not work when the destinations are shared services with changing
+    addresses. Centralised inspection in a dedicated VPC behind a Gateway Load Balancer where I genuinely
+    need L7, and I would price the data-transfer cost of that hairpin as part of the design."
+  </p>
+</div>
+
+<div class="callout info">
+  <span class="t">Likely follow-ups</span>
+  <p>
+    <em>"Security group or NACL for this?"</em> — Security group for almost everything. NACL only when you
+    need an explicit deny or a subnet-wide rule.
+  </p>
+  <p>
+    <em>"A and B are peered, B and C are peered. Can A reach C?"</em> — No. Peering is not transitive.
+  </p>
+  <p>
+    <em>"Is this subnet private?"</em> — Look at the route table, not the name. A route to an internet
+    gateway makes it public.
+  </p>
+  <p>
+    <em>"Your instances are in a private subnet with no internet route. Can data still leave?"</em> —
+    Yes, through endpoints or a NAT gateway, and to <em>any</em> account's bucket unless endpoint policies
+    constrain it.
+  </p>
+  <p>
+    <em>"How would you get an IPS into this path?"</em> — Route table, not cable. Transit gateway to an
+    inspection VPC, or a managed firewall as the route target.
+  </p>
+  <p>
+    <em>"What do flow logs not tell you?"</em> — Payload, anything inside an encrypted session, and
+    traffic that never crosses an ENI boundary.
+  </p>
+</div>
+
+<div class="prevnext" data-prevnext></div>
+
+<footer class="site">
+  Part of a security architecture study set. Terminology follows AWS unless stated; verify specifics
+  against current provider documentation.
+</footer>
+
+</div>
+
+<script src="assets/app.js"></script>
+<script>
+const stages = [...document.querySelectorAll('#pipe .pstage')];
+const rtEl = document.getElementById('rt');
+const viewPipe = document.getElementById('viewPipe');
+const viewVpc = document.getElementById('viewVpc');
+const vpcEls = [...document.querySelectorAll('#viewVpc .vpc')];
+const peerEls = [...document.querySelectorAll('#viewVpc .peer')];
+const pIn = document.getElementById('pIn'), pOut = document.getElementById('pOut');
+
+function st(i, c) { if (stages[i]) stages[i].className = 'pstage ' + c; }
+function pass(upto) { for (let k = 0; k < upto; k++) st(k, 'pass'); }
+function skipFrom(i) { for (let k = i; k < stages.length; k++) st(k, 'skip'); }
+function dir(which) {
+  pIn.className = 'pill' + (which === 'in' ? ' on' : '');
+  pOut.className = 'pill' + (which === 'out' ? ' on' : '');
+}
+function labelStage(i, n, l) {
+  stages[i].querySelector('.pn').textContent = n;
+  stages[i].querySelector('.pl').innerHTML = l;
+}
+function vpc(i, c) { if (vpcEls[i]) vpcEls[i].className = 'vpc ' + c; }
+function peer(i, c) { if (peerEls[i]) peerEls[i].className = 'peer ' + c; }
+function rt(html) { rtEl.innerHTML = html; }
+
+const PIPE_LABELS = [
+  ['1', 'IGW'], ['2', 'Route<br>table'], ['3', 'NACL<br>subnet'], ['4', 'Security<br>group'], ['5', 'ENI<br>instance'],
+];
+const EXFIL_LABELS = [
+  ['1', 'Instance<br>private subnet'], ['2', 'Route<br>table'], ['3', 'NAT GW<br>or endpoint'], ['4', 'Endpoint<br>policy'], ['5', 'S3<br>bucket'],
+];
+
+let SC = 0;
+function reset() {
+  stages.forEach((s) => (s.className = 'pstage'));
+  vpcEls.forEach((v) => (v.className = 'vpc'));
+  peerEls.forEach((p) => (p.className = 'peer'));
+  rt('');
+  const showVpc = SC === 1;
+  viewVpc.hidden = !showVpc;
+  viewPipe.hidden = showVpc;
+  const labels = SC === 2 ? EXFIL_LABELS : PIPE_LABELS;
+  labels.forEach((l, i) => labelStage(i, l[0], l[1]));
+  dir(SC === 2 ? 'out' : 'in');
+  if (SC === 2) { pIn.textContent = 'egress'; pOut.textContent = 'to internet'; }
+  else { pIn.textContent = 'inbound'; pOut.textContent = 'return'; }
+}
+
+/* ---- Scenario 0: SG vs NACL, stateful vs stateless ---- */
+const SGNACL = [
+  { title: 'An inbound HTTPS request to a public instance',
+    body: 'From the internet to a web server, destination port 443, source port 51422 — an ephemeral port chosen by the client. Keep that source port in mind; it is the whole point of this scenario.',
+    apply: () => { dir('in'); st(0, 'on'); rt('<span class="k">inbound</span>  203.0.113.55:<span class="vi">51422</span> → 10.1.1.20:443'); } },
+  { title: 'The route table is what makes this subnet public',
+    body: 'There is no "public" flag. This subnet is public purely because its route table has <code>0.0.0.0/0</code> pointing at an internet gateway. Associate a different route table and the same subnet stops being reachable — no rename, no alarm.',
+    apply: () => { dir('in'); pass(1); st(1, 'on'); rt('<span class="k">route table</span> rtb-public<br>  10.1.0.0/16 → local<br>  0.0.0.0/0   → <span class="ok">igw-0a1b2c</span>   ← the only reason this is "public"'); } },
+  { title: 'NACL inbound — numbered, first match wins',
+    body: 'This is the one place in cloud networking that behaves like a traditional rulebase: numbered rules, evaluated lowest first, deny actions available. Rule 100 permits 443 and evaluation stops.',
+    apply: () => { dir('in'); pass(2); st(2, 'on'); rt('<span class="k">nacl inbound</span>  (numbered, first match wins)<br>  100  tcp 443   0.0.0.0/0  <span class="ok">ALLOW</span>  ← match, stop<br>  *    all       0.0.0.0/0  <span class="bad">DENY</span>'); } },
+  { title: 'Security group — no order, no deny, just a union',
+    body: 'All rules are evaluated together; there is no first match and no way to write a deny. A security group is simply the set of things permitted. Every habit about placing denies above allows is irrelevant here.',
+    apply: () => { dir('in'); pass(3); st(3, 'on'); rt('<span class="k">security group</span> sg-web  (no order, allow-only)<br>  tcp 443  from 0.0.0.0/0<br>  tcp 22   from <span class="vi">sg-bastion</span>   ← references a group, not a CIDR'); } },
+  { title: 'Delivered — and the SG now remembers this flow',
+    body: 'The request reaches the instance. Because the security group is <strong>stateful</strong>, it has recorded the connection and will permit the reply automatically. You never write an outbound rule for return traffic.',
+    apply: () => { dir('in'); pass(4); st(4, 'pass'); rt('<span class="ok">delivered</span> to eni-04f2 (10.1.1.20)<br><span class="vi">sg state</span> flow recorded — reply pre-authorised'); } },
+  { title: 'The reply goes out — SG waves it through',
+    body: 'The response leaves from port 443 back to the client\'s ephemeral port 51422. The security group permits it on state alone, with no outbound rule involved. So far, so easy.',
+    apply: () => { dir('out'); st(0, 'skip'); st(1, 'skip'); st(2, 'skip'); st(3, 'auto'); st(4, 'pass'); rt('<span class="k">return</span>  10.1.1.20:443 → 203.0.113.55:<span class="vi">51422</span><br><span class="vi">security group</span> stateful — <span class="ok">allowed by connection state</span>'); } },
+  { title: 'The NACL has no idea this is a reply',
+    body: 'Stateless means exactly that: the outbound NACL evaluates this packet with no knowledge of the request. Someone locked down outbound to 80 and 443 only — reasonable-looking — and the destination port here is <strong>51422</strong>.',
+    apply: () => { dir('out'); st(0, 'skip'); st(1, 'skip'); st(2, 'block'); st(3, 'auto'); st(4, 'pass'); rt('<span class="k">nacl outbound</span>  (stateless — no connection memory)<br>  100  tcp 80    0.0.0.0/0  ALLOW<br>  110  tcp 443   0.0.0.0/0  ALLOW<br>  *    all       0.0.0.0/0  <span class="bad">DENY</span>  ← dst port 51422 lands here'); } },
+  { title: 'Connection hangs. Both filters are "correct".',
+    body: 'The request arrived, the application answered, and the answer was dropped on the way out. Nothing logs an obvious error and the security group looks fine — this is the classic cloud symptom of <strong>a one-way NACL</strong>.',
+    apply: () => { dir('out'); st(0, 'skip'); st(1, 'skip'); st(2, 'block'); st(3, 'auto'); st(4, 'pass'); rt('<span class="bad">reply dropped by nacl outbound</span><br><span class="wn">symptom</span> connection established then times out<br><span class="wn">SG is innocent</span> — and this is why NACLs cause more outages than they prevent'); } },
+  { title: 'The fix, and the lesson',
+    body: 'Permit the ephemeral range outbound — 1024–65535 — because that is where every reply is destined. Which is really an argument for keeping NACLs coarse: use security groups for workload policy, and NACLs only for a broad subnet-wide deny you cannot express any other way.',
+    apply: () => { dir('out'); st(0, 'pass'); st(1, 'pass'); st(2, 'pass'); st(3, 'auto'); st(4, 'pass'); rt('<span class="k">nacl outbound</span>  120  tcp <span class="ok">1024-65535</span>  0.0.0.0/0  ALLOW<br><span class="ok">reply delivered</span><br><span class="k">design rule</span> SGs for policy · NACLs only for coarse denies'); } },
+];
+
+/* ---- Scenario 1: peering ---- */
+const PEER = [
+  { title: 'Three VPCs, two peering connections',
+    body: 'The app VPC is peered with shared services, and shared services is peered with data. Drawn on a whiteboard this looks like a connected network of three.',
+    apply: () => { vpc(0, ''); vpc(1, ''); vpc(2, ''); peer(0, 'live'); peer(1, 'live'); rt('<span class="k">pcx-1</span> vpc-A (10.1.0.0/16) ↔ vpc-B (10.2.0.0/16)  <span class="ok">active</span><br><span class="k">pcx-2</span> vpc-B (10.2.0.0/16) ↔ vpc-C (10.3.0.0/16)  <span class="ok">active</span>'); } },
+  { title: 'A reaches B, as expected',
+    body: 'A route in A\'s table sends 10.2.0.0/16 over the peering connection, and B has the reciprocal route. Both sides are needed — a missing return route is the other common peering fault.',
+    apply: () => { vpc(0, 'src'); vpc(1, 'ok'); vpc(2, ''); peer(0, 'live'); peer(1, 'live'); rt('<span class="k">vpc-A rtb</span>  10.2.0.0/16 → <span class="ok">pcx-1</span><br><span class="k">vpc-B rtb</span>  10.1.0.0/16 → <span class="ok">pcx-1</span>   ← both directions required'); } },
+  { title: 'Now A tries to reach C',
+    body: 'The application needs the database in the data VPC. There is a path on the diagram: A to B, then B to C. So the assumption is that it works.',
+    apply: () => { vpc(0, 'src'); vpc(1, 'on'); vpc(2, 'on'); peer(0, 'live'); peer(1, 'live'); rt('<span class="k">attempt</span> 10.1.5.30 → 10.3.2.44:5432'); } },
+  { title: 'It does not. Peering is not transitive.',
+    body: 'B will not forward traffic between two of its own peering connections. This is a hard property of the service, not a routing oversight — <strong>you cannot fix it with a route table entry</strong>, which is what makes it a favourite interview question.',
+    apply: () => { vpc(0, 'src'); vpc(1, 'no'); vpc(2, 'no'); peer(0, 'live'); peer(1, 'dead'); rt('<span class="bad">no route — peering is non-transitive</span><br><span class="wn">vpc-B will not transit between pcx-1 and pcx-2</span><br><span class="wn">adding a route to vpc-A pointing at pcx-1 for 10.3.0.0/16 does nothing</span>'); } },
+  { title: 'The naive fix does not scale',
+    body: 'Peer A directly with C. Fine for three VPCs. At twenty you need 190 peering connections and a route entry for every destination in every table — an unmaintainable mesh, and the reason transit gateways exist.',
+    apply: () => { vpc(0, 'src'); vpc(1, ''); vpc(2, 'ok'); peer(0, 'live'); peer(1, 'live'); rt('<span class="ok">pcx-3</span> vpc-A ↔ vpc-C  added<br><span class="wn">n(n-1)/2 — 3 VPCs: 3 peerings · 20 VPCs: 190</span><br><span class="wn">plus a route entry per destination in every table</span>'); } },
+  { title: 'A transit gateway makes it hub and spoke',
+    body: 'Each VPC attaches once to the hub, which routes between attachments. Now adding a VPC is one attachment rather than n new peerings. Transitive routing is exactly what you wanted.',
+    apply: () => { vpc(0, 'ok'); vpc(1, 'ok'); vpc(2, 'ok'); peer(0, 'live'); peer(1, 'live'); rt('<span class="ok">tgw-0f31</span>  attachments: vpc-A · vpc-B · vpc-C<br><span class="ok">A → C</span> via hub, one attachment each'); } },
+  { title: 'And now the security problem you just created',
+    body: 'Transitive by default means <strong>every spoke can reach every other spoke</strong> — a flat network with extra steps, which is precisely the mistake the segmentation page warns about with overlays. The fix is <strong>separate route tables per attachment</strong>: spokes reach shared services, and not each other.',
+    apply: () => { vpc(0, 'ok'); vpc(1, 'ok'); vpc(2, 'ok'); peer(0, 'live'); peer(1, 'live'); rt('<span class="bad">default: one tgw route table → full mesh between all spokes</span><br><span class="ok">fix: route table per security domain</span><br>  <span class="k">rtb-spoke</span>  → shared services only<br>  <span class="k">rtb-shared</span> → all spokes<br><span class="k">result</span> A↔B, C↔B, but <span class="ok">not</span> A↔C'); } },
+];
+
+/* ---- Scenario 2: exfiltration ---- */
+const EXFIL = [
+  { title: 'An instance in a genuinely private subnet',
+    body: 'No public address, no internet gateway route, security group permitting inbound only from the app tier. By every normal description this workload is not internet-facing — and it has been compromised through the application.',
+    apply: () => { dir('out'); st(0, 'on'); rt('<span class="k">instance</span> 10.1.9.14 · no public IP · subnet rtb has no igw route<br><span class="wn">compromised via application vulnerability</span>'); } },
+  { title: 'It still has outbound internet, through the NAT gateway',
+    body: 'The route table sends <code>0.0.0.0/0</code> to a NAT gateway so the instance can fetch patches and reach APIs. That is the standard pattern — and it is <strong>unrestricted egress to the entire internet</strong>.',
+    apply: () => { dir('out'); pass(1); st(1, 'on'); rt('<span class="k">route table</span> rtb-private<br>  10.1.0.0/16 → local<br>  0.0.0.0/0   → <span class="wn">nat-0c88</span>   ← unrestricted egress, by default'); } },
+  { title: 'The security group does not stop it either',
+    body: 'Security groups default to permitting <em>all</em> outbound, and almost nobody changes that. Even if they did, the attacker\'s destination is an S3 endpoint on a shared, changing address range — there is no useful IP allow-list to write.',
+    apply: () => { dir('out'); pass(2); st(2, 'on'); rt('<span class="k">sg-app outbound</span>  all traffic  0.0.0.0/0  ALLOW   ← the default<br><span class="wn">even if tightened: S3 addresses are shared and change</span>'); } },
+  { title: 'Data leaves to an attacker-controlled bucket',
+    body: 'The instance role has legitimate read access to your own bucket. Reading is authorised; the destination is not. It uploads to a bucket in <strong>someone else\'s account</strong> — a completely normal-looking S3 API call over HTTPS.',
+    apply: () => { dir('out'); pass(3); st(3, 'skip'); st(4, 'block'); rt('<span class="k">GET </span> s3://prod-customer-data/…      <span class="ok">authorised by instance role</span><br><span class="bad">PUT  s3://attacker-bucket-9f/dump.gz  — different AWS account</span><br><span class="bad">indistinguishable from normal S3 traffic in flow logs</span>'); } },
+  { title: 'Flow logs cannot help you here',
+    body: 'They record metadata: source, destination, ports, bytes. The destination is an S3 address and the payload is inside TLS. Nothing distinguishes this from a legitimate backup — which is the cloud version of the encryption blind spot from the <a href="ips-ids.html">IPS page</a>.',
+    apply: () => { dir('out'); pass(3); st(3, 'skip'); st(4, 'block'); rt('<span class="k">flow log</span> 10.1.9.14 → 52.x.x.x:443  ACCEPT  4.2GB<br><span class="wn">no payload, no bucket name, no account id</span><br><span class="wn">looks exactly like a backup job</span>'); } },
+  { title: 'A gateway endpoint takes S3 off the internet path',
+    body: 'Add an S3 gateway endpoint and route S3 traffic to it, then remove the broad NAT route for that traffic. S3 access no longer traverses the internet at all — necessary, but on its own <strong>not sufficient</strong>: the endpoint still reaches every bucket in the world.',
+    apply: () => { dir('out'); pass(3); st(3, 'on'); st(4, 'on'); rt('<span class="ok">vpce-s3</span> gateway endpoint · prefix list pl-6da54 → route table<br><span class="ok">S3 traffic no longer uses the NAT / internet path</span><br><span class="wn">but still reaches any bucket in any account</span>'); } },
+  { title: 'The endpoint policy is the control that actually closes it',
+    body: 'An endpoint policy restricts which buckets and which accounts may be reached <em>through</em> the endpoint. Scoped to your own organisation, the upload to the attacker\'s bucket is denied at the endpoint — with the read of your own bucket still permitted.',
+    apply: () => { dir('out'); pass(4); st(4, 'pass'); rt('<span class="k">endpoint policy</span><br>  Allow s3:*  <span class="ok">Condition: aws:PrincipalOrgID = o-mycompany</span><br>  Allow s3:*  <span class="ok">Condition: s3:ResourceAccount = &lt;my accounts&gt;</span><br><span class="ok">PUT to attacker-bucket-9f  → DENIED at the endpoint</span><br><span class="ok">GET prod-customer-data     → still allowed</span>'); } },
+  { title: 'The complete answer, and why it is layered',
+    body: 'Endpoints plus endpoint policies for AWS services; a <strong>name-based</strong> egress filter for everything else, because IP allow-lists cannot express modern service destinations; bucket policies requiring <code>aws:SourceVpce</code> so your data cannot be read from outside your VPC either; and organisation-level guardrails. <strong>Egress is the cloud control most estates are missing</strong>, and saying so unprompted is worth a lot.',
+    apply: () => { dir('out'); pass(5); rt('<span class="ok">1</span> endpoints + endpoint policies — org-scoped<br><span class="ok">2</span> DNS/proxy egress filter for non-AWS destinations (names, not IPs)<br><span class="ok">3</span> bucket policy: <span class="k">aws:SourceVpce</span> required — blocks reads from outside<br><span class="ok">4</span> SCP: deny igw creation + deny endpoint policy changes in workload accounts'); } },
+];
+
+const SETS = [SGNACL, PEER, EXFIL];
+const stepper = new Stepper({ steps: SETS[0], reset, delay: 3000 });
+
+document.querySelectorAll('#scenarios .sc').forEach((b) => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('#scenarios .sc').forEach((x) => x.classList.remove('on'));
+    b.classList.add('on');
+    SC = +b.dataset.s;
+    stepper.load(SETS[SC]);
+  });
+});
+</script>
+</body>
+</html>

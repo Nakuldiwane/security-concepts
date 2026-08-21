@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pipeline security and policy-as-code — Security Concepts</title>
+<meta name="description" content="Follow a commit through seven pipeline gates — secret scanning, SAST, IaC policy, SBOM, image scan, signing, admission — and watch someone bypass all of them.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<style>
+  .pipe-row { display: flex; gap: 5px; margin-bottom: 18px; }
+  .pstage {
+    flex: 1; min-width: 0;
+    border: 1px solid var(--line); border-radius: 9px;
+    background: var(--bg-raise); padding: 9px 5px; text-align: center;
+    transition: all .3s var(--ease);
+  }
+  .pstage .pn { font-size: .6rem; color: var(--text-3); font-weight: 600; }
+  .pstage .pl { font-size: .67rem; color: var(--text-2); font-weight: 560; margin-top: 3px; line-height: 1.3; }
+  .pstage .pw { font-size: .55rem; color: var(--text-3); margin-top: 4px; letter-spacing: .03em; text-transform: uppercase; }
+  .pstage.on { border-color: var(--accent); background: #16233c; transform: translateY(-3px); box-shadow: 0 0 0 3px rgba(110,168,254,.12); }
+  .pstage.pass { border-color: var(--ok); background: rgba(74,222,128,.07); }
+  .pstage.pass .pl { color: var(--ok); }
+  .pstage.warn { border-color: var(--warn); background: rgba(251,191,36,.08); }
+  .pstage.warn .pl { color: var(--warn); }
+  .pstage.block { border-color: var(--bad); background: rgba(248,113,113,.1); }
+  .pstage.block .pl { color: var(--bad); }
+  .pstage.skip { opacity: .28; }
+  .pstage.bypass { border-style: dashed; opacity: .4; }
+  .pstage.bypass .pl { color: var(--text-3); text-decoration: line-through; }
+
+  /* Advisory gates versus the one mandatory gate. */
+  .gatekey { display: flex; gap: 16px; flex-wrap: wrap; font-size: .74rem; color: var(--text-3); margin: -8px 0 16px; }
+  .gatekey span { display: inline-flex; align-items: center; gap: 6px; }
+  .gatekey i { width: 20px; height: 0; border-top: 2px solid var(--text-3); display: inline-block; }
+  .gatekey i.dash { border-top-style: dashed; }
+  .gatekey i.solid { border-top-color: var(--ok); border-top-width: 3px; }
+
+  @media (max-width: 700px) { .pipe-row { flex-wrap: wrap; } .pstage { flex: 1 1 30%; } }
+</style>
+</head>
+<body>
+
+<div class="topbar"><div class="topbar-in">
+  <a class="brand" href="index.html">← Security Concepts</a>
+  <div class="spacer"></div>
+  <nav></nav>
+</div></div>
+
+<div class="wrap">
+
+<header class="page">
+  <div class="eyebrow" data-eyebrow></div>
+  <h1>Pipeline security and policy-as-code</h1>
+  <p class="lede">
+    "Shift left" is the most repeated phrase in this space and the least examined. Moving a check earlier
+    makes it <em>cheaper</em> and <em>faster to act on</em>. It does not make it <em>enforced</em>. Those
+    are different properties, and confusing them is how organisations end up with eleven scanners and no
+    actual control.
+  </p>
+</header>
+
+<div class="analogy">
+  <span class="tag">The analogy</span>
+  <p>
+    A <strong>car factory</strong>. The naive design puts one inspector at the end of the line: every
+    finished car gets checked, and a bad weld found there means scrapping a whole car. So instead you put
+    inspection stations along the line — one after welding, one after wiring, one after paint. A bad weld
+    is caught while it is still just a weld.
+  </p>
+  <p>
+    That is shift left, and it is genuinely about <strong>cost</strong>. The same defect gets cheaper the
+    earlier you find it.
+  </p>
+  <p>
+    But here is the part people miss. A worker in a hurry <em>can</em> wheel a chassis around an
+    inspection station — the stations sit beside the line, they are not the line. There is exactly one
+    checkpoint that cannot be walked around: the <strong>loading dock</strong>, because nothing leaves the
+    factory except through it. In a software pipeline the dock is
+    <strong>admission control at deploy time</strong>. Every station before it is advisory. Only the dock
+    is mandatory.
+  </p>
+</div>
+
+<div class="stage-wrap">
+  <div class="scenarios" id="scenarios">
+    <button class="sc on" data-s="0">A clean change ships</button>
+    <button class="sc" data-s="1">A hardcoded secret</button>
+    <button class="sc" data-s="2">Someone bypasses CI</button>
+  </div>
+
+  <div class="stage">
+    <div class="pipe-row" id="pipe">
+      <div class="pstage"><div class="pn">1</div><div class="pl">Secret<br>scan</div><div class="pw">advisory</div></div>
+      <div class="pstage"><div class="pn">2</div><div class="pl">SAST<br>+ SCA</div><div class="pw">advisory</div></div>
+      <div class="pstage"><div class="pn">3</div><div class="pl">IaC<br>policy</div><div class="pw">advisory</div></div>
+      <div class="pstage"><div class="pn">4</div><div class="pl">Build<br>+ SBOM</div><div class="pw">advisory</div></div>
+      <div class="pstage"><div class="pn">5</div><div class="pl">Image<br>scan</div><div class="pw">advisory</div></div>
+      <div class="pstage"><div class="pn">6</div><div class="pl">Sign<br>+ attest</div><div class="pw">advisory</div></div>
+      <div class="pstage"><div class="pn">7</div><div class="pl">Admission<br>gate</div><div class="pw">mandatory</div></div>
+    </div>
+
+    <div class="gatekey">
+      <span><i class="solid"></i> cannot be bypassed</span>
+      <span><i></i> runs in CI</span>
+      <span><i class="dash"></i> skipped entirely</span>
+    </div>
+
+    <pre class="yaml" id="yaml"></pre>
+  </div>
+
+  <div class="controls">
+    <button class="btn primary" id="bPlay">Play</button>
+    <button class="btn" id="bPrev">Back</button>
+    <button class="btn" id="bNext">Step</button>
+    <button class="btn" id="bReset">Reset</button>
+    <div class="dots" id="dots"></div>
+  </div>
+
+  <div class="caption">
+    <div class="step-title" id="stepTitle">Ready</div>
+    <div class="step-body" id="stepBody"></div>
+  </div>
+</div>
+
+<h2>What is actually happening</h2>
+
+<p>
+  Seven stages, but they are not seven of the same thing. Each one answers a different question, catches a
+  different class of defect, and — crucially — has a different answer to "can someone get around this?"
+</p>
+
+<table>
+  <thead><tr><th>Stage</th><th>Question it answers</th><th>Bypassable?</th></tr></thead>
+  <tbody>
+    <tr><td>Secret scanning</td><td>Are there credentials in this diff or its history?</td><td>Yes — <code>--no-verify</code></td></tr>
+    <tr><td>SAST</td><td>Does the code contain a known-dangerous pattern?</td><td>Yes — skip CI</td></tr>
+    <tr><td>SCA</td><td>Do our dependencies have known vulnerabilities?</td><td>Yes — skip CI</td></tr>
+    <tr><td>IaC policy</td><td>Would this infrastructure change violate a rule?</td><td>Yes — apply locally</td></tr>
+    <tr><td>SBOM</td><td>What is actually inside the artefact?</td><td>Yes — build locally</td></tr>
+    <tr><td>Image scanning</td><td>Does the built image carry known CVEs?</td><td>Yes — push directly</td></tr>
+    <tr><td>Signing and attestation</td><td>Can we prove this artefact came from our pipeline?</td><td>Yes — but see below</td></tr>
+    <tr><td><strong>Admission control</strong></td><td>Does this thing satisfy policy right now?</td><td><strong>No</strong> — nothing enters except through the API server</td></tr>
+  </tbody>
+</table>
+
+<div class="callout info">
+  <span class="t">Signing is the hinge of the whole design</span>
+  <p>
+    Read the table again and notice that the first six rows are all bypassable and the last is not. On its
+    own that would make CI decorative. Signing is what connects them.
+  </p>
+  <p>
+    If the pipeline is the only thing holding a signing key, then a valid signature is
+    <em>evidence that the artefact went through the pipeline</em>. Admission control does not need to
+    re-run the scanners — it just needs to verify the signature. One mandatory check at the dock
+    transitively enforces every advisory check on the line. That is the trick, and it is why "sign your
+    artefacts" is an architectural decision rather than a hygiene task.
+  </p>
+</div>
+
+<h3>Policy-as-code: write once, enforce in three places</h3>
+<p>
+  The reason to express policy as code rather than prose is not elegance, it is
+  <strong>consistency of verdict</strong>. The same rule — say, no public storage buckets — should give
+  the same answer whether it is evaluated in an editor, in a pull request, or at deploy time. When those
+  three disagree, engineers stop trusting all three.
+</p>
+
+<table>
+  <thead><tr><th>Where it runs</th><th>Feedback speed</th><th>What it is for</th></tr></thead>
+  <tbody>
+    <tr><td>Editor / pre-commit</td><td>Seconds</td><td>Teaching. Nobody should learn a rule from a failed deploy.</td></tr>
+    <tr><td>Pull request / CI</td><td>Minutes</td><td>A reviewable, blocking conversation with a diff attached.</td></tr>
+    <tr><td>Admission / deploy</td><td>At apply</td><td>Enforcement. This is the one that actually holds.</td></tr>
+  </tbody>
+</table>
+
+<p>
+  In practice this means one policy source — Rego for OPA and Conftest, or Kyverno's YAML — evaluated by
+  different runners. The <a href="k8s-admission.html">Kubernetes admission control</a> page is the last
+  row of this table shown in detail; this page is the six rows above it.
+</p>
+
+<div class="callout warn">
+  <span class="t">The failure mode: gate fatigue</span>
+  <p>
+    Turn on every scanner at blocking severity on day one and you will produce a pipeline that fails
+    constantly for reasons nobody can action. What happens next is predictable and worse than having no
+    scanners: teams get a documented exception process, or they discover the bypass, and now your control
+    is gone <em>and</em> you have lost the credibility to reintroduce it.
+  </p>
+  <p>
+    The defensible rollout is a ladder. Warn on everything, block on almost nothing, and promote rules to
+    blocking one at a time — starting with the ones that are unambiguous and cheap to fix.
+  </p>
+</div>
+
+<h3>A rollout ladder you can defend in an interview</h3>
+<table>
+  <thead><tr><th>Phase</th><th>Block on</th><th>Warn on</th></tr></thead>
+  <tbody>
+    <tr><td>1 — Visibility</td><td>Nothing</td><td>Everything. Establish the baseline and the noise level.</td></tr>
+    <tr><td>2 — The unarguables</td><td>Verified secrets, critical CVEs with a fix available</td><td>The rest</td></tr>
+    <tr><td>3 — Infrastructure</td><td>Public exposure, unencrypted storage, wildcard IAM</td><td>Drift, tagging, cost rules</td></tr>
+    <tr><td>4 — Provenance</td><td>Unsigned images at admission</td><td>Missing SBOM, unpinned base images</td></tr>
+    <tr><td>5 — Steady state</td><td>Policy, with a time-boxed exception path and an owner</td><td>New rules, until they graduate</td></tr>
+  </tbody>
+</table>
+<p>
+  Two details make this answer land. Every exception is <strong>time-boxed and owned</strong>, because a
+  permanent exception is just a policy you have not admitted to changing. And a rule is only promoted to
+  blocking once its <strong>false-positive rate is low enough that the block is always actionable</strong>.
+</p>
+
+<div class="callout bad">
+  <span class="t">Deleting a leaked secret does not fix it</span>
+  <p>
+    A credential committed to git is compromised the moment it is pushed, and removing it in a later
+    commit changes nothing — it remains in the history, in every clone, in every fork, and in any CI log
+    that echoed it. The only remediation is <strong>rotation</strong>. Rewriting history is cleanup, not
+    remediation, and treating it as remediation is a genuinely common and serious mistake.
+  </p>
+</div>
+
+<h3>Supply chain: SBOM, provenance, and what SLSA is for</h3>
+<p>
+  These three get used interchangeably and they answer different questions.
+</p>
+<table>
+  <thead><tr><th>Artefact</th><th>The question it answers</th></tr></thead>
+  <tbody>
+    <tr><td><strong>SBOM</strong></td><td><em>What is inside this?</em> A dependency inventory. Its real value arrives on the day a new CVE lands and you need to know your exposure in minutes rather than weeks.</td></tr>
+    <tr><td><strong>Signature</strong></td><td><em>Is this the artefact we built?</em> Integrity and origin.</td></tr>
+    <tr><td><strong>Provenance attestation</strong></td><td><em>How was it built?</em> Which source commit, which builder, which parameters.</td></tr>
+    <tr><td><strong>SLSA level</strong></td><td><em>How hard would it be to forge the above?</em> A maturity scale for the build system itself, not for the artefact.</td></tr>
+  </tbody>
+</table>
+<p>
+  The distinction worth being able to state: an SBOM tells you what you are exposed to, a signature tells
+  you the artefact is yours, and provenance tells you where it came from. An SBOM the attacker could have
+  written is worth very little, which is why SBOMs are attested rather than merely attached.
+</p>
+
+<h2>The interview angle</h2>
+
+<div class="callout ok">
+  <span class="t">"How would you secure a CI/CD pipeline?"</span>
+  <p>
+    "I would separate the advisory checks from the enforcing one. In CI I want secret scanning, SAST, SCA,
+    IaC policy, an SBOM and an image scan — but I would be honest that all of those are bypassable, so
+    their job is fast feedback, not enforcement. The enforcement point is admission control at deploy,
+    verifying a signature that only the pipeline can produce. That way one mandatory check inherits the
+    guarantees of every advisory one."
+  </p>
+  <p>
+    "On rollout I would start everything at warn to learn the noise level, then promote rules to blocking
+    individually — verified secrets and fixable critical CVEs first, because those are unarguable. Every
+    exception is time-boxed with a named owner. And I would run the same policy source in CI and at
+    admission, so a developer never gets two different answers to the same question."
+  </p>
+</div>
+
+<div class="callout info">
+  <span class="t">The follow-up that separates candidates</span>
+  <p>
+    <em>"Your pipeline has the signing key. What happens when the pipeline itself is compromised?"</em>
+  </p>
+  <p>
+    The honest answer is that you have moved the trust rather than eliminated it, and the pipeline is now
+    a tier-zero system that deserves the controls you would give a domain controller: ephemeral
+    credentials via OIDC rather than long-lived keys, short-lived signing identities, no self-approval on
+    changes to the pipeline definition, protected branches for the workflow files themselves, and
+    tamper-evident logs held somewhere the pipeline cannot rewrite. Saying "the build system is now part
+    of my threat model" is the answer they are listening for.
+  </p>
+</div>
+
+<div class="prevnext" data-prevnext></div>
+
+<footer class="site">
+  Part of a security architecture study set.
+</footer>
+
+</div>
+
+<script src="assets/app.js"></script>
+<script>
+const stages = [...document.querySelectorAll('#pipe .pstage')];
+const yamlEl = document.getElementById('yaml');
+
+function st(i, c) { if (stages[i]) stages[i].className = 'pstage ' + c; }
+function pass(upto) { for (let k = 0; k < upto; k++) st(k, 'pass'); }
+function skipFrom(i) { for (let k = i; k < stages.length; k++) st(k, 'skip'); }
+function bypassTo(i) { for (let k = 0; k < i; k++) st(k, 'bypass'); }
+function setYaml(h) { yamlEl.innerHTML = h; }
+
+const TF = `<span class="c"># infra/storage.tf</span>
+<span class="k">resource</span> "aws_s3_bucket" "reports" {
+  <span class="k">bucket</span> = "acme-quarterly-reports"
+}
+
+<span class="k">resource</span> "aws_s3_bucket_public_access_block" "reports" {
+  <span class="k">bucket</span>                  = aws_s3_bucket.reports.id
+  <span class="k">block_public_acls</span>       = true
+  <span class="k">restrict_public_buckets</span> = true
+}`;
+
+const REGO = `<span class="c"># policy/storage.rego — one source, three runners</span>
+<span class="k">package</span> infra.storage
+
+deny[msg] {
+  input.resource_type == "aws_s3_bucket_public_access_block"
+  input.config.restrict_public_buckets == false
+  msg := "S3 buckets must not permit public access"
+}`;
+
+const SBOM = `<span class="c"># syft . -o spdx-json  (287 components)</span>
+{
+  "name": "reports-api",
+  "packages": [
+    { "name": "express",  "version": "4.19.2" },
+    { "name": "openssl",  "version": "3.0.13" },
+    { "name": "zlib",     "version": "1.3.1"  }
+  ]
+}
+<span class="c"># The point is not the file. It is being able to answer</span>
+<span class="c"># "are we exposed?" in minutes when the next CVE lands.</span>`;
+
+const SIGNED = `<span class="c"># cosign sign --key cosign.key registry.corp/reports:2.7.0</span>
+<span class="add">tlog entry created: index 48812903</span>
+<span class="add">Pushed signature to registry.corp/reports:sha256-9f3c...sig</span>
+
+<span class="c"># cosign attest --predicate sbom.json --type spdx</span>
+<span class="add">Attestation attached: provenance + SBOM</span>
+<span class="add">  source commit : 7c1e4a9</span>
+<span class="add">  builder       : github-actions (OIDC, no long-lived key)</span>`;
+
+const KYVERNO = `<span class="c"># The one gate that cannot be bypassed</span>
+<span class="k">apiVersion</span>: kyverno.io/v1
+<span class="k">kind</span>: ClusterPolicy
+<span class="k">metadata</span>:
+  <span class="k">name</span>: verify-pipeline-provenance
+<span class="k">spec</span>:
+  <span class="k">validationFailureAction</span>: Enforce
+  <span class="k">rules</span>:
+  - <span class="k">name</span>: require-signature
+    <span class="k">verifyImages</span>:
+    - <span class="k">imageReferences</span>: ["registry.corp/*"]
+      <span class="k">attestors</span>:
+      - <span class="k">entries</span>:
+        - <span class="k">keys</span>: { publicKeys: *cosign-pub* }`;
+
+const LEAK = `<span class="c"># services/reports/config.py</span>
+<span class="k">DB_HOST</span> = os.environ["DB_HOST"]
+<span class="del">AWS_SECRET_ACCESS_KEY = "wJalrXUtnFEMI/K7MDENG/bPxRfiCY"</span>
+<span class="k">TIMEOUT</span> = 30`;
+
+const LEAK_FOUND = `<span class="c"># gitleaks protect --staged</span>
+<span class="del">FAIL  aws-secret-access-key</span>
+<span class="del">  file   services/reports/config.py:14</span>
+<span class="del">  commit staged (not yet pushed)</span>
+<span class="del">  entropy 4.7 · verified live against AWS STS</span>
+
+<span class="c"># Verified means it is a real, working credential.</span>
+<span class="c"># Caught before push — so this one only needs removing.</span>`;
+
+const LEAK_HISTORY = `<span class="c"># The version nobody wants: found after push</span>
+<span class="del">commit 3f9a1c2  "fix config"        &lt;- secret added</span>
+<span class="del">commit 8b2e4d7  "remove secret"     &lt;- still in history</span>
+
+<span class="c"># Present in: every clone, every fork, every CI log</span>
+<span class="c"># that echoed the environment. Deletion is cleanup.</span>
+<span class="add">ROTATE THE CREDENTIAL. That is the only remediation.</span>`;
+
+const BYPASS = `<span class="c"># 02:40, during an incident. Entirely well intentioned.</span>
+$ docker build -t registry.corp/reports:hotfix .
+$ docker push registry.corp/reports:hotfix
+$ kubectl apply -f deploy.yaml
+
+<span class="c"># No pull request. No pipeline run. Not a single</span>
+<span class="c"># CI gate FAILED — none of them ever executed.</span>`;
+
+const BYPASS_BLOCKED = `<span class="c"># kubectl apply -f deploy.yaml</span>
+<span class="del">Error from server: admission webhook</span>
+<span class="del">"kyverno-svc.kyverno.svc" denied the request:</span>
+<span class="del"></span>
+<span class="del">  policy verify-pipeline-provenance/require-signature</span>
+<span class="del">  failed for registry.corp/reports:hotfix</span>
+<span class="del">  -> no matching signature found</span>
+
+<span class="c"># Six advisory gates were skipped. The seventh could not be.</span>`;
+
+let SC = 0;
+const OPENING = [TF, LEAK, BYPASS];
+
+function reset() {
+  stages.forEach((s) => (s.className = 'pstage'));
+  setYaml(OPENING[SC]);
+}
+
+/* ---- Scenario 0: a clean change goes all the way through ---- */
+const CLEAN = [
+  { title: 'A developer opens a pull request',
+    body: 'A new S3 bucket plus a public-access block, and an application change. Nothing exotic — this is the ordinary case, which is the one worth getting right.',
+    apply: () => { setYaml(TF); } },
+  { title: '1 · Secret scanning',
+    body: 'Runs on the diff <em>and</em> the history, because a credential three commits back is just as compromised. Cheapest possible check, so it goes first.',
+    apply: () => { st(0, 'on'); setTimeout(() => st(0, 'pass'), 400); } },
+  { title: '2 · SAST and dependency scanning',
+    body: 'SAST reads <strong>your</strong> code for dangerous patterns. SCA reads <strong>everyone else\'s</strong> — the dependency tree, where the majority of real findings actually live.',
+    apply: () => { pass(1); st(1, 'on'); setTimeout(() => st(1, 'pass'), 400); } },
+  { title: '3 · IaC policy on the plan, not the code',
+    body: 'Conftest evaluates the Terraform <em>plan</em>, so it judges the resources that will really exist after modules and variables resolve. Same Rego file the developer can run locally.',
+    apply: () => { pass(2); st(2, 'on'); setYaml(REGO); setTimeout(() => st(2, 'pass'), 400); } },
+  { title: '4 · Build, and generate an SBOM',
+    body: 'The image is built once and everything downstream refers to that immutable digest. The SBOM is generated here because this is the only moment the full dependency set is known for certain.',
+    apply: () => { pass(3); st(3, 'on'); setYaml(SBOM); setTimeout(() => st(3, 'pass'), 400); } },
+  { title: '5 · Image scanning',
+    body: 'Scans OS packages and language dependencies in the built layers. Two medium findings with no upstream fix available — recorded, not blocking, because a block nobody can action just teaches people to ignore blocks.',
+    apply: () => { pass(4); st(4, 'warn'); setYaml(SBOM); } },
+  { title: '6 · Sign it, and attest how it was built',
+    body: 'The pipeline signs the digest and attaches provenance — source commit, builder identity, the SBOM. Note the builder used a short-lived OIDC token, so there is no long-lived signing key to steal.',
+    apply: () => { pass(4); st(4, 'warn'); st(5, 'on'); setYaml(SIGNED); setTimeout(() => st(5, 'pass'), 400); } },
+  { title: '7 · Admission verifies the signature',
+    body: 'The cluster does not re-run the scanners. It checks one thing: was this signed by our pipeline? A valid signature is <strong>proof the artefact went through every stage above</strong> — which is how six advisory gates become enforceable.',
+    apply: () => { pass(4); st(4, 'warn'); st(5, 'pass'); st(6, 'on'); setYaml(KYVERNO); setTimeout(() => st(6, 'pass'), 500); } },
+  { title: 'Running, and traceable',
+    body: 'Every artefact in the cluster can now be traced to a commit, a build, and a set of checks that passed. That property — not the number of scanners — is what "secure pipeline" should mean.',
+    apply: () => { pass(4); st(4, 'warn'); st(5, 'pass'); st(6, 'pass'); setYaml(KYVERNO); } },
+];
+
+/* ---- Scenario 1: a secret, and the rotation lesson ---- */
+const SECRET = [
+  { title: 'An access key pasted in to "test something quickly"',
+    body: 'It works, the test passes, and it gets committed with everything else. This is not carelessness so much as the default outcome when the fast path and the safe path differ.',
+    apply: () => { setYaml(LEAK); } },
+  { title: '1 · The pre-commit hook fires',
+    body: 'Gitleaks matches the pattern, scores the entropy, and — importantly — <strong>verifies it against the provider</strong>. A verified finding is a real working credential, not a guess, which is exactly why this rule can safely be blocking.',
+    apply: () => { st(0, 'block'); skipFrom(1); setYaml(LEAK_FOUND); } },
+  { title: 'Caught before push — the good ending',
+    body: 'Because it never left the machine, removing the line is genuinely sufficient. This is the entire argument for running the check locally rather than only in CI: it is the one place where deletion still works.',
+    apply: () => { st(0, 'block'); skipFrom(1); setYaml(LEAK_FOUND); } },
+  { title: 'Now the other ending — someone used --no-verify',
+    body: 'Local hooks are advisory, so they can be skipped. CI catches it on the pull request instead, one commit later. Same finding, completely different remediation.',
+    apply: () => { st(0, 'bypass'); st(1, 'block'); skipFrom(2); setYaml(LEAK_HISTORY); } },
+  { title: 'The mistake: deleting it and moving on',
+    body: 'The credential was pushed, so it is in every clone, every fork, and any CI log that printed the environment. A follow-up commit removing it changes <strong>nothing</strong> about who has it.',
+    apply: () => { st(0, 'bypass'); st(1, 'block'); skipFrom(2); setYaml(LEAK_HISTORY); } },
+  { title: 'Rotate. Then fix the reason it happened.',
+    body: 'Rotation is the only remediation; history rewriting is housekeeping. Then ask the architectural question — <em>why was pasting a key the easiest option?</em> If short-lived credentials via OIDC were easier than a pasted key, this class of incident stops recurring.',
+    apply: () => { st(0, 'bypass'); st(1, 'block'); skipFrom(2); setYaml(LEAK_HISTORY); } },
+];
+
+/* ---- Scenario 2: the point of the whole page ---- */
+const BYPASSED = [
+  { title: 'An incident at 02:40',
+    body: 'Production is down, a fix is understood, and the pipeline takes eleven minutes. So an engineer builds locally, pushes the image, and applies the manifest directly. Every instinct here is a good one.',
+    apply: () => { setYaml(BYPASS); } },
+  { title: 'Gates 1–6 did not fail. They never ran.',
+    body: 'This is the distinction that matters. A red pipeline is a control working. This is <strong>six controls that were simply never invoked</strong> — no secret scan, no SAST, no IaC policy, no SBOM, no image scan, no signature. Nothing anywhere is red.',
+    apply: () => { bypassTo(6); setYaml(BYPASS); } },
+  { title: 'The dashboard still looks green',
+    body: 'Ask what your CI metrics would say tomorrow morning. Pass rate: unchanged. Findings: none. A dashboard measuring <em>the path through CI</em> is blind to everything that went around it — which is why coverage of the enforcement point matters more than pass rates.',
+    apply: () => { bypassTo(6); setYaml(BYPASS); } },
+  { title: '7 · Admission control refuses it',
+    body: 'The API server is the only way into the cluster, and the policy asks for a signature that only the pipeline can produce. There is no signature, so there is no deployment. <strong>The one mandatory gate did the work of all seven.</strong>',
+    apply: () => { bypassTo(6); st(6, 'block'); setYaml(BYPASS_BLOCKED); } },
+  { title: 'Now make the safe path the fast path',
+    body: 'Blocking the shortcut is only half an answer — the incident is still live. So the design owes that engineer a legitimate fast route: an expedited pipeline that keeps signing and admission but defers the slow advisory scans, with the exception logged and reviewed. A control that leaves people no honest option during an outage is a control that will be removed after one.',
+    apply: () => { bypassTo(6); st(6, 'block'); setYaml(BYPASS_BLOCKED); } },
+];
+
+const SETS = [CLEAN, SECRET, BYPASSED];
+const stepper = new Stepper({ steps: SETS[0], reset, delay: 2700 });
+
+document.querySelectorAll('#scenarios .sc').forEach((b) => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('#scenarios .sc').forEach((x) => x.classList.remove('on'));
+    b.classList.add('on');
+    SC = +b.dataset.s;
+    stepper.load(SETS[SC]);
+  });
+});
+</script>
+</body>
+</html>

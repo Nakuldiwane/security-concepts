@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Load balancing and TLS termination — Security Concepts</title>
+<meta name="description" content="Where TLS terminates decides where you can inspect. L4 passthrough versus L7 termination and re-encryption, the client IP problem and X-Forwarded-For, health checks that lie, and session persistence.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<style>
+  .flow { display: grid; grid-template-columns: 88px 1fr 104px 1fr 108px; align-items: center; gap: 0; }
+  .box {
+    border: 1px solid var(--line); border-radius: 9px; background: var(--bg-raise);
+    padding: 9px 7px; text-align: center; transition: all .3s var(--ease);
+  }
+  .box .bt { font: 640 .68rem var(--sans); color: var(--text-2); }
+  .box .bs { font-size: .55rem; color: var(--text-3); margin-top: 2px; line-height: 1.35; }
+  .box.on { border-color: var(--accent); background: #16233c; }
+  .box.on .bt { color: var(--text); }
+  .box.good { border-color: var(--ok); background: rgba(74,222,128,.08); }
+  .box.good .bt { color: var(--ok); }
+  .box.bad { border-color: var(--bad); background: rgba(248,113,113,.12); }
+  .box.bad .bt { color: var(--bad); }
+  .box.blind { border-style: dashed; opacity: .5; }
+
+  /* Wire colour carries the single most important fact: encrypted or not. */
+  .wire { height: 3px; background: var(--line); position: relative; }
+  .wire.enc  { background: repeating-linear-gradient(90deg, var(--violet) 0 8px, transparent 8px 16px); background-size: 16px 100%; animation: mv .9s linear infinite; }
+  .wire.plain{ background: repeating-linear-gradient(90deg, var(--warn) 0 8px, transparent 8px 16px); background-size: 16px 100%; animation: mv .9s linear infinite; }
+  .wire.cut  { background: var(--bad); opacity: .4; }
+  @keyframes mv { to { background-position: 16px 0; } }
+  .wlabel { font: 600 .55rem var(--mono); text-align: center; margin-top: 5px; color: var(--text-3); letter-spacing: .03em; }
+  .wlabel.enc { color: #c4b5fd; }
+  .wlabel.plain { color: var(--warn); }
+
+  .pool { display: grid; gap: 5px; }
+  .srv {
+    border: 1px solid var(--line); border-radius: 6px; background: var(--bg-raise-2);
+    padding: 5px 6px; font: 600 .58rem var(--mono); color: var(--text-3);
+    display: flex; justify-content: space-between; gap: 5px;
+    transition: all .3s var(--ease);
+  }
+  .srv .hs { font-size: .52rem; }
+  .srv.up   { border-color: var(--ok-dim); color: #86efac; }
+  .srv.act  { border-color: var(--ok); background: rgba(74,222,128,.13); color: #bbf7d0; }
+  .srv.sick { border-color: var(--warn); background: rgba(251,191,36,.12); color: var(--warn); }
+  .srv.down { border-color: var(--bad); background: rgba(248,113,113,.12); color: #fca5a5; opacity: .75; }
+
+  .wafbar {
+    margin-top: 13px; border: 1px dashed var(--line); border-radius: 8px;
+    padding: 8px 11px; font: 600 .66rem var(--sans); color: var(--text-3);
+    display: flex; align-items: center; gap: 9px; transition: all .3s var(--ease);
+  }
+  .wafbar.active { border-color: var(--ok); border-style: solid; color: #86efac; background: rgba(74,222,128,.06); }
+  .wafbar.useless { border-color: var(--bad); color: #fca5a5; background: rgba(248,113,113,.07); }
+
+  .log {
+    font-family: var(--mono); font-size: .68rem; line-height: 1.8;
+    border: 1px dashed var(--line); border-radius: 8px; padding: 9px 11px;
+    margin-top: 12px; color: var(--text-3); min-height: 72px;
+  }
+  .log .k { color: #7dd3fc; }
+  .log .bad { color: var(--bad); }
+  .log .ok { color: var(--ok); }
+  .log .wn { color: var(--warn); }
+
+  @media (max-width: 700px) {
+    .flow { grid-template-columns: 1fr; gap: 8px; }
+    .wire { height: 2px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar"><div class="topbar-in">
+  <a class="brand" href="index.html">← Security Concepts</a>
+  <div class="spacer"></div>
+  <nav></nav>
+</div></div>
+
+<div class="wrap">
+
+<header class="page">
+  <div class="eyebrow" data-eyebrow></div>
+  <h1>Load balancing and TLS termination</h1>
+  <p class="lede">
+    This looks like an availability topic and is really a security one, because
+    <strong>where TLS terminates decides where you are able to inspect anything</strong>. Every L7 control
+    you own — WAF, content routing, header rewriting, rate limiting by user — depends on that one
+    placement decision.
+  </p>
+</header>
+
+<div class="analogy">
+  <span class="tag">The analogy</span>
+  <p>
+    A <strong>call centre switchboard</strong>. One number is published; behind it are forty agents.
+  </p>
+  <p>
+    A <strong>layer 4</strong> switchboard connects you to the next free agent without asking why you
+    called. It is extremely fast and knows nothing — it cannot send billing calls to billing, because it
+    never learns that you have a billing question.
+  </p>
+  <p>
+    A <strong>layer 7</strong> switchboard has a receptionist who asks what you need, and can therefore
+    route you, refuse you, or note down what you said. That capability exists for exactly one reason:
+    <strong>the receptionist can hear the conversation.</strong>
+  </p>
+  <p>
+    So if the call arrives on a line the switchboard cannot listen to, it is back to being a layer 4
+    switchboard no matter what features you bought. And there is a subtler cost: once the receptionist
+    takes your call and dials the agent internally, <strong>the agent's phone shows the switchboard's
+    extension, not your number</strong>. Every control that depended on knowing who called — the
+    blocked-caller list, the "three calls an hour" limit — now sees the switchboard instead. That is the
+    client IP problem, and it breaks more things than people expect.
+  </p>
+</div>
+
+<div class="stage-wrap">
+  <div class="scenarios" id="scenarios">
+    <button class="sc on" data-s="0">L4 passthrough</button>
+    <button class="sc" data-s="1">L7 terminate and re-encrypt</button>
+    <button class="sc" data-s="2">The health check that lies</button>
+  </div>
+
+  <div class="stage">
+    <div class="flow">
+      <div class="box" id="bClient"><div class="bt">Client</div><div class="bs">browser</div></div>
+      <div>
+        <div class="wire" id="w1"></div>
+        <div class="wlabel" id="l1">—</div>
+      </div>
+      <div class="box" id="bLB"><div class="bt">Load balancer</div><div class="bs">virtual server</div></div>
+      <div>
+        <div class="wire" id="w2"></div>
+        <div class="wlabel" id="l2">—</div>
+      </div>
+      <div class="pool" id="pool"></div>
+    </div>
+
+    <div class="wafbar" id="waf">WAF · waiting</div>
+    <div class="log" id="log"></div>
+  </div>
+
+  <div class="controls">
+    <button class="btn primary" id="bPlay">Play</button>
+    <button class="btn" id="bPrev">Back</button>
+    <button class="btn" id="bNext">Step</button>
+    <button class="btn" id="bReset">Reset</button>
+    <div class="dots" id="dots"></div>
+  </div>
+
+  <div class="caption">
+    <div class="step-title" id="stepTitle">Ready</div>
+    <div class="step-body" id="stepBody"></div>
+  </div>
+</div>
+
+<h2>What is actually happening</h2>
+
+<p>
+  There are three ways to handle TLS at a load balancer, and they are not three levels of quality — they
+  are three different trade-offs. Being able to state the trade-off crisply is the point.
+</p>
+
+<table>
+  <thead><tr><th>Mode</th><th>Client → LB</th><th>LB → backend</th><th>You gain</th><th>You lose</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><strong>Passthrough</strong><br><span class="muted">SSL passthrough, L4</span></td>
+      <td>Encrypted</td>
+      <td>Same session, untouched</td>
+      <td>True end-to-end encryption. The LB holds no private key, so compromising it yields no plaintext.</td>
+      <td><strong>All L7 capability.</strong> No WAF, no path routing, no header inspection, no cookie persistence.</td>
+    </tr>
+    <tr>
+      <td><strong>Termination</strong><br><span class="muted">SSL offload</span></td>
+      <td>Encrypted</td>
+      <td><strong>Plaintext</strong></td>
+      <td>Full L7 inspection and the lowest backend CPU cost.</td>
+      <td>Unencrypted traffic inside your network. Only defensible if that segment is genuinely trusted, which is exactly the assumption <a href="zero-trust.html">Zero Trust</a> tells you not to make.</td>
+    </tr>
+    <tr>
+      <td><strong>Re-encryption</strong><br><span class="muted">SSL bridging</span></td>
+      <td>Encrypted</td>
+      <td>Re-encrypted, new session</td>
+      <td>Full L7 inspection <em>and</em> encryption on the wire. The usual right answer.</td>
+      <td>Double the crypto work, and two certificate lifecycles to manage instead of one.</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout info">
+  <span class="t">The sentence worth having ready</span>
+  <p>
+    "Re-encryption by default, because I want L7 inspection without plaintext on the wire. Passthrough
+    only where the application genuinely requires end-to-end TLS — client-certificate authentication that
+    must reach the app, or a compliance requirement that the load balancer never holds the key — and I
+    accept that I have no WAF on those paths and say so explicitly."
+  </p>
+  <p>
+    That last clause is what makes it an architect's answer rather than a preference. Passthrough is a
+    decision to give up a control, and it should be recorded as one.
+  </p>
+</div>
+
+<h3>The client IP problem, and how to get X-Forwarded-For wrong</h3>
+<p>
+  The moment the load balancer terminates a connection, it opens a <em>new</em> one to the backend. The
+  backend's socket therefore shows the load balancer's address. This is obvious when stated and
+  surprisingly damaging in practice, because a long list of controls quietly depend on the real client
+  address:
+</p>
+<ul>
+  <li>Rate limiting per client — now every request appears to come from one host</li>
+  <li>IP allow-lists and geo-blocking — now evaluated against your own load balancer</li>
+  <li>WAF reputation and IP-based blocking</li>
+  <li>Audit logs and incident response, where "who did this" becomes unanswerable</li>
+  <li>Application logic that treats an internal source address as more trusted</li>
+</ul>
+<p>
+  The standard fix is the <code>X-Forwarded-For</code> header, and it comes with a security problem of its
+  own.
+</p>
+
+<div class="callout bad">
+  <span class="t">Never trust a client-supplied X-Forwarded-For</span>
+  <p>
+    <code>X-Forwarded-For</code> is just a header, so a client can send one. If your load balancer
+    <em>appends</em> to whatever arrived and your application reads the <em>first</em> value, an attacker
+    sets <code>X-Forwarded-For: 10.0.0.1</code> and your application believes the request came from
+    inside the network — bypassing IP allow-lists, rate limits and geo-blocking in one line.
+  </p>
+  <p>
+    The rules: at the internet-facing edge, <strong>overwrite</strong> the header with the observed socket
+    address rather than appending to it. Inside, append. Applications must read the value your
+    <em>trusted</em> proxy inserted — counting from the right, with a known number of trusted hops —
+    never the leftmost value. If you are terminating TLS in more than one tier, write down how many
+    proxies there are, because that count is now a security control.
+  </p>
+</div>
+
+<h3>Health checks, and the ones that lie</h3>
+<p>
+  A load balancer only sends traffic to members it believes are healthy, which makes the definition of
+  "healthy" a design decision with real consequences.
+</p>
+<table>
+  <thead><tr><th>Check</th><th>Tests</th><th>Misses</th></tr></thead>
+  <tbody>
+    <tr><td><strong>ICMP</strong></td><td>The host has a network stack.</td><td>Almost everything. The service can be entirely absent.</td></tr>
+    <tr><td><strong>TCP connect</strong></td><td>Something is listening on the port.</td><td>An application that accepts connections and returns errors — the classic false healthy.</td></tr>
+    <tr><td><strong>HTTP status</strong></td><td>The application answers with the expected code.</td><td>A page that returns 200 while its database connection pool is exhausted.</td></tr>
+    <tr><td><strong>Application-aware</strong><br><span class="muted">a real dependency check</span></td><td>A purpose-built endpoint that verifies the dependencies the request path actually needs.</td><td>Little — but a badly written one can take the whole pool down at once.</td></tr>
+  </tbody>
+</table>
+<p>
+  The second row is where real incidents live. A JVM that has stopped serving but still has its listener
+  open passes a TCP check forever, so the load balancer keeps a dead member in rotation and a predictable
+  fraction of users get errors. This is one of the most common "the load balancer is broken" tickets, and
+  the load balancer is doing precisely what it was configured to do.
+</p>
+
+<div class="callout warn">
+  <span class="t">The failure mode of a good health check</span>
+  <p>
+    A deep health check that tests a shared dependency will mark <em>every</em> member down at the same
+    moment when that dependency wobbles — turning a degraded database into a total outage, because the
+    pool is now empty. Two mitigations are worth knowing: make the check verify only what that member
+    needs to serve a request, and configure the balancer so an empty pool fails to a maintenance response
+    rather than dropping connections.
+  </p>
+</div>
+
+<h3>Session persistence, and why it is a security topic</h3>
+<p>
+  Persistence pins a client to one backend member. Sometimes that is necessary, and it always costs
+  something.
+</p>
+<table>
+  <thead><tr><th>Method</th><th>How</th><th>The problem</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Source IP</strong></td><td>Hash the client address.</td><td>Breaks badly behind CGNAT or a corporate NAT — thousands of users hash to one member. Also breaks for mobile clients that change address.</td></tr>
+    <tr><td><strong>LB-inserted cookie</strong></td><td>The balancer sets its own cookie naming the member.</td><td>Requires L7, so it requires termination. If the cookie is not encrypted it discloses your internal topology and member count.</td></tr>
+    <tr><td><strong>Application cookie</strong></td><td>Persist on the app's existing session cookie.</td><td>Couples balancer configuration to application behaviour; a rename in the app breaks persistence silently.</td></tr>
+    <tr><td><strong>TLS session ID</strong></td><td>Pin on the resumed TLS session.</td><td>Fragile with modern clients and TLS 1.3 ticket behaviour.</td></tr>
+  </tbody>
+</table>
+<p>
+  The security angle to raise unprompted: <strong>persistence works against you during an attack.</strong>
+  It deliberately defeats even distribution, so a flood from a small number of source addresses
+  concentrates on a few members, and the pool as a whole looks underloaded while individual members fall
+  over. The architectural answer is to make the application stateless — shared session storage rather than
+  member affinity — so persistence becomes an optimisation you can switch off, rather than a requirement.
+</p>
+
+<h3>Where the WAF has to sit</h3>
+<p>
+  A WAF parses HTTP: parameters, headers, cookies, bodies. It therefore requires plaintext, which means it
+  must sit <strong>at or after the TLS termination point</strong> — never in front of it. Three common
+  placements:
+</p>
+<table>
+  <thead><tr><th>Placement</th><th>Notes</th></tr></thead>
+  <tbody>
+    <tr><td><strong>On the load balancer</strong></td><td>Fewest moving parts, and the plaintext never leaves the device. F5 ASM and Azure Application Gateway WAF work this way.</td></tr>
+    <tr><td><strong>Behind it, as a separate tier</strong></td><td>Independent scaling and vendor choice, at the cost of a hop where traffic is plaintext unless you re-encrypt into the WAF too.</td></tr>
+    <tr><td><strong>In front, as a cloud service</strong></td><td>A CDN or scrubbing provider terminates TLS at the edge. Good for <a href="ddos.html">DDoS absorption</a>, but they now hold your certificate and are your first hop.</td></tr>
+  </tbody>
+</table>
+<p>
+  If you deploy passthrough, none of these work on that path. That is the concrete cost of the
+  passthrough decision, and it is the link to <a href="waf.html">the WAF page</a>.
+</p>
+
+<h3>Vendor and cloud mapping</h3>
+<table>
+  <thead><tr><th>Term</th><th>F5 BIG-IP</th><th>AWS</th><th>Azure</th></tr></thead>
+  <tbody>
+    <tr><td>The listener</td><td>Virtual server</td><td>Listener on an ALB or NLB</td><td>Frontend IP and listener</td></tr>
+    <tr><td>The group of backends</td><td>Pool</td><td>Target group</td><td>Backend pool</td></tr>
+    <tr><td>One backend</td><td>Pool member (node plus port)</td><td>Target</td><td>Backend</td></tr>
+    <tr><td>Health check</td><td>Monitor</td><td>Target group health check</td><td>Health probe</td></tr>
+    <tr><td>Source address rewrite</td><td>SNAT / AutoMap</td><td>Implicit at the ALB</td><td>Implicit</td></tr>
+    <tr><td>Custom logic</td><td>iRule</td><td>Listener rules, or Lambda at the edge</td><td>Rewrite rules</td></tr>
+    <tr><td>L7 with WAF</td><td>LTM plus ASM/Advanced WAF</td><td>ALB plus AWS WAF</td><td>Application Gateway with WAF</td></tr>
+    <tr><td>Pure L4</td><td>FastL4 profile</td><td>NLB</td><td>Azure Load Balancer</td></tr>
+  </tbody>
+</table>
+<p>
+  One cloud detail that catches people: an AWS Network Load Balancer is layer 4, so it cannot host a WAF
+  and it preserves the client IP; an Application Load Balancer is layer 7, so it terminates TLS, supports
+  AWS WAF, and replaces the client IP with its own — which is exactly the trade-off in the table above,
+  expressed as two different product names.
+</p>
+
+<h2>The interview angle</h2>
+
+<div class="callout ok">
+  <span class="t">"Design the ingress path for an internet-facing application."</span>
+  <p>
+    "Re-encryption at the load balancer as the default, because I want L7 inspection without plaintext on
+    the wire. That gives me a WAF at or behind the termination point, content routing, and header control.
+    Passthrough only where the application genuinely needs end-to-end TLS, and I would record that those
+    paths have no WAF rather than let it be discovered later."
+  </p>
+  <p>
+    "Because I am terminating, the backend loses the client address, so
+    <code>X-Forwarded-For</code> becomes load-bearing: overwrite it at the internet edge rather than
+    appending, and make the application read the value the trusted proxy inserted counting from the right.
+    Otherwise a spoofed header walks straight through IP allow-lists and rate limits."
+  </p>
+  <p>
+    "Health checks application-aware rather than TCP, because a TCP check will happily keep a hung
+    application in rotation — but scoped to that member's own dependencies, so a shared database wobble
+    does not empty the entire pool at once. And I would push to make the app stateless so persistence is
+    optional, since persistence deliberately defeats even distribution and concentrates attack traffic on
+    a few members."
+  </p>
+</div>
+
+<div class="callout info">
+  <span class="t">Likely follow-ups</span>
+  <p>
+    <em>"Why not terminate and send plaintext internally? It is our own network."</em> — That is the
+    perimeter assumption. Cheap to re-encrypt, and it removes a whole class of internal capture and
+    lateral-movement value.
+  </p>
+  <p>
+    <em>"Your WAF sees no attacks at all. Why?"</em> — Very likely it is on a passthrough path, or in
+    front of the termination point, and is inspecting ciphertext.
+  </p>
+  <p>
+    <em>"All requests appear to come from one IP."</em> — Termination, plus X-Forwarded-For not being
+    read, or being read from the wrong end of the list.
+  </p>
+  <p>
+    <em>"Health checks are green but users get errors."</em> — A TCP or trivial HTTP check passing against
+    an application that is accepting connections and failing to serve them.
+  </p>
+</div>
+
+<div class="prevnext" data-prevnext></div>
+
+<footer class="site">
+  Part of a security architecture study set. Diagrams are deliberate simplifications.
+</footer>
+
+</div>
+
+<script src="assets/app.js"></script>
+<script>
+const SERVERS = ['web-1', 'web-2', 'web-3'];
+const poolEl = document.getElementById('pool');
+poolEl.innerHTML = SERVERS.map((s, i) =>
+  `<div class="srv" data-i="${i}"><span>${s}</span><span class="hs">—</span></div>`).join('');
+const srvs = [...poolEl.querySelectorAll('.srv')];
+
+const bClient = document.getElementById('bClient');
+const bLB = document.getElementById('bLB');
+const w1 = document.getElementById('w1'), w2 = document.getElementById('w2');
+const l1 = document.getElementById('l1'), l2 = document.getElementById('l2');
+const wafEl = document.getElementById('waf');
+const logEl = document.getElementById('log');
+
+function box(el, c) { el.className = 'box ' + c; }
+function wire(el, lab, c, text) {
+  el.className = 'wire ' + c;
+  lab.className = 'wlabel ' + (c === 'enc' ? 'enc' : c === 'plain' ? 'plain' : '');
+  lab.textContent = text;
+}
+function srv(i, c, hs) {
+  if (!srvs[i]) return;
+  srvs[i].className = 'srv ' + c;
+  if (hs !== undefined) srvs[i].querySelector('.hs').textContent = hs;
+}
+function waf(c, text) { wafEl.className = 'wafbar ' + c; wafEl.textContent = text; }
+function log(html) { logEl.innerHTML = html; }
+function lbLabel(t, s) {
+  bLB.querySelector('.bt').textContent = t;
+  bLB.querySelector('.bs').textContent = s;
+}
+
+let SC = 0;
+function reset() {
+  box(bClient, ''); box(bLB, '');
+  wire(w1, l1, '', '—'); wire(w2, l2, '', '—');
+  srvs.forEach((_, i) => srv(i, '', '—'));
+  waf('', 'WAF · waiting');
+  log('');
+  lbLabel(SC === 0 ? 'L4 balancer' : 'L7 balancer', SC === 0 ? 'passthrough' : 'virtual server');
+}
+
+/* ---- Scenario 0: passthrough ---- */
+const PASS = [
+  { title: 'A client opens an HTTPS session',
+    body: 'The virtual server is configured for SSL passthrough — a layer 4 profile. The load balancer will forward the TCP session without terminating TLS.',
+    apply: () => { box(bClient, 'on'); wire(w1, l1, 'enc', 'TLS · encrypted'); log('<span class="k">client</span> 203.0.113.55 → vip 198.51.100.10:443'); } },
+  { title: 'The TLS handshake goes past the balancer, not to it',
+    body: 'The handshake is between the client and the <strong>backend server</strong>. The balancer holds no private key and never sees a session key. That is a genuine security benefit: compromising this device yields no plaintext.',
+    apply: () => { box(bClient, 'on'); box(bLB, 'on'); wire(w1, l1, 'enc', 'TLS · encrypted'); wire(w2, l2, 'enc', 'same TLS session'); srv(0, 'up', 'up'); srv(1, 'up', 'up'); srv(2, 'up', 'up'); log('<span class="k">handshake</span> client ↔ web-2  (balancer forwards, holds no key)'); } },
+  { title: 'Balancing decisions are made blind',
+    body: 'It can distribute by connection, source address hash, or least connections — all of which use information from the IP and TCP headers. It cannot route on URL path, host header or cookie, because it cannot read any of them.',
+    apply: () => { box(bClient, 'on'); box(bLB, 'on'); wire(w1, l1, 'enc', 'TLS · encrypted'); wire(w2, l2, 'enc', 'same TLS session'); srv(0, 'up', 'up'); srv(1, 'act', 'selected'); srv(2, 'up', 'up'); log('<span class="k">select</span> web-2 — by least-connections<br><span class="wn">unavailable: path, host, cookie, headers, body</span>'); } },
+  { title: 'The WAF has nothing to work with',
+    body: 'A WAF parses HTTP. On this path there is no HTTP to parse — only an encrypted byte stream. Whatever WAF licence is applied to this virtual server is inspecting ciphertext, which means it is doing nothing at all.',
+    apply: () => { box(bClient, 'on'); box(bLB, 'blind'); wire(w1, l1, 'enc', 'TLS · encrypted'); wire(w2, l2, 'enc', 'same TLS session'); srv(1, 'act', 'selected'); srv(0, 'up', 'up'); srv(2, 'up', 'up'); waf('useless', 'WAF · cannot parse — traffic is ciphertext'); log('<span class="bad">waf: 0 rules evaluated — no HTTP visible</span>'); } },
+  { title: 'The client IP survives, which is the other half of the trade',
+    body: 'Because nothing was terminated, the backend sees the real client address. Rate limiting, geo-blocking and logging all work naturally, with no <code>X-Forwarded-For</code> to get right. Passthrough trades L7 inspection for end-to-end encryption and source fidelity.',
+    apply: () => { box(bClient, 'on'); box(bLB, 'blind'); wire(w1, l1, 'enc', 'TLS · encrypted'); wire(w2, l2, 'enc', 'same TLS session'); srv(1, 'act', 'serving'); srv(0, 'up', 'up'); srv(2, 'up', 'up'); waf('useless', 'WAF · cannot parse — traffic is ciphertext'); log('<span class="ok">web-2 sees src 203.0.113.55</span> — real client address<br><span class="k">no XFF needed, no header trust problem</span>'); } },
+  { title: 'So this is a decision, not a default',
+    body: 'Passthrough is right when the application must own TLS end to end — client-certificate authentication that has to reach the app, or a rule that the balancer may never hold the key. It is wrong as a general default, and if you choose it you should <strong>record that these paths have no WAF</strong> rather than let someone discover it during an incident.',
+    apply: () => { box(bClient, 'on'); box(bLB, 'blind'); wire(w1, l1, 'enc', 'TLS · encrypted'); wire(w2, l2, 'enc', 'same TLS session'); srv(1, 'act', 'serving'); srv(0, 'up', 'up'); srv(2, 'up', 'up'); waf('useless', 'WAF · accepted gap, documented'); log('<span class="k">use when</span> mTLS must reach the app, or key custody is mandated<br><span class="wn">cost</span> no WAF, no path routing, no cookie persistence'); } },
+];
+
+/* ---- Scenario 1: terminate + re-encrypt ---- */
+const BRIDGE = [
+  { title: 'Same request, layer 7 virtual server',
+    body: 'This time the balancer terminates TLS itself, holding the certificate and private key for the published name. Everything that follows is possible only because of that.',
+    apply: () => { box(bClient, 'on'); wire(w1, l1, 'enc', 'TLS · encrypted'); log('<span class="k">client</span> 203.0.113.55 → vip 198.51.100.10:443  SNI shop.example.com'); } },
+  { title: 'Terminated — and now there is plaintext HTTP',
+    body: 'The balancer completes the handshake and decrypts. It can now see the request line, headers, cookies and body. This is the moment every L7 control becomes available.',
+    apply: () => { box(bClient, 'on'); box(bLB, 'on'); wire(w1, l1, 'enc', 'TLS · encrypted'); log('<span class="k">GET</span> /checkout/pay?id=8841  <span class="k">Host:</span> shop.example.com<br><span class="k">Cookie:</span> session=…  <span class="k">User-Agent:</span> …'); } },
+  { title: 'The WAF can finally do its job',
+    body: 'Parameters are parsed and evaluated: injection patterns, traversal, oversized bodies, unexpected content types. Same licence as the passthrough scenario, entirely different outcome — because the input is now HTTP rather than ciphertext.',
+    apply: () => { box(bClient, 'on'); box(bLB, 'on'); wire(w1, l1, 'enc', 'TLS · encrypted'); waf('active', 'WAF · parsing HTTP — rules evaluated'); log('<span class="ok">waf: 412 rules evaluated</span> — params, headers, body<br><span class="k">verdict</span> clean'); } },
+  { title: 'Overwrite X-Forwarded-For, do not append',
+    body: 'The client sent its own <code>X-Forwarded-For: 10.0.0.1</code>, hoping the application would believe the request came from inside. At an internet-facing edge the correct action is to <strong>overwrite</strong> with the observed socket address. Appending here is a real bypass of every IP-based control.',
+    apply: () => { box(bClient, 'on'); box(bLB, 'on'); wire(w1, l1, 'enc', 'TLS · encrypted'); waf('active', 'WAF · parsing HTTP — rules evaluated'); log('<span class="bad">inbound  XFF: 10.0.0.1</span>   ← client-supplied, spoofed<br><span class="ok">rewritten XFF: 203.0.113.55</span>  ← observed socket, overwritten at edge'); } },
+  { title: 'Route on content, then re-encrypt to the member',
+    body: 'The <code>/checkout</code> path is sent to the payments pool — a decision impossible at layer 4. A <strong>new</strong> TLS session is then opened to the member, so nothing crosses the internal network in plaintext.',
+    apply: () => { box(bClient, 'on'); box(bLB, 'on'); wire(w1, l1, 'enc', 'TLS · encrypted'); wire(w2, l2, 'enc', 'new TLS session'); srv(0, 'up', 'up'); srv(1, 'act', 'selected /checkout'); srv(2, 'up', 'up'); waf('active', 'WAF · clean — forwarding'); log('<span class="k">route</span> /checkout → payments pool → web-2<br><span class="ok">re-encrypt</span> balancer → web-2 (separate session, separate cert)'); } },
+  { title: 'What it cost, stated honestly',
+    body: 'Two crypto operations per request instead of one, and two certificate lifecycles to manage — the public certificate at the edge and an internal one for the backend. In exchange you get every L7 control and no plaintext on the wire. That is why re-encryption is the sensible default.',
+    apply: () => { box(bClient, 'on'); box(bLB, 'good'); wire(w1, l1, 'enc', 'TLS · encrypted'); wire(w2, l2, 'enc', 'new TLS session'); srv(1, 'act', 'serving'); srv(0, 'up', 'up'); srv(2, 'up', 'up'); waf('active', 'WAF · active on the whole path'); log('<span class="k">gained</span> WAF, path routing, header control, cookie persistence<br><span class="wn">cost</span> 2× TLS work, 2 certificate lifecycles<br><span class="k">note</span> backend must never trust an internal source address as identity'); } },
+];
+
+/* ---- Scenario 2: the lying health check ---- */
+const HEALTH = [
+  { title: 'Three members, all reported healthy',
+    body: 'The monitor is a TCP connect to port 443 every five seconds. All three members accept the connection, so all three are marked up and receive traffic.',
+    apply: () => { box(bLB, 'on'); wire(w1, l1, 'enc', 'TLS · encrypted'); wire(w2, l2, 'enc', 'new TLS session'); srvs.forEach((_, i) => srv(i, 'up', 'tcp up')); log('<span class="k">monitor</span> tcp:443 every 5s → web-1 ok · web-2 ok · web-3 ok'); } },
+  { title: 'web-3 stops working — but not at the TCP layer',
+    body: 'Its database connection pool is exhausted. The listener is still open and still completing the TCP handshake, so <strong>the monitor still passes</strong>. Every request it receives now returns a 500.',
+    apply: () => { box(bLB, 'on'); wire(w1, l1, 'enc', 'TLS · encrypted'); wire(w2, l2, 'enc', 'new TLS session'); srv(0, 'up', 'tcp up'); srv(1, 'up', 'tcp up'); srv(2, 'sick', 'tcp up · 500s'); log('<span class="wn">web-3</span> db pool exhausted — listener still accepting<br><span class="wn">monitor</span> tcp:443 → <span class="ok">ok</span>  ← the check cannot see the failure'); } },
+  { title: 'A third of users are getting errors',
+    body: 'The balancer keeps web-3 in rotation because by its definition of health, web-3 is healthy. This is the shape of the ticket that says "the load balancer is broken" when the balancer is doing exactly what it was configured to do.',
+    apply: () => { box(bLB, 'bad'); wire(w1, l1, 'enc', 'TLS · encrypted'); wire(w2, l2, 'enc', 'new TLS session'); srv(0, 'act', 'serving'); srv(1, 'act', 'serving'); srv(2, 'sick', 'serving 500s'); log('<span class="bad">~33% of requests → HTTP 500</span><br><span class="k">pool status</span> 3/3 available — no alarm raised'); } },
+  { title: 'An HTTP monitor catches it',
+    body: 'Change the monitor to request a real path and require a 200. web-3 now fails the check, is taken out of rotation, and users stop seeing errors. Cheap fix, and it is the single highest-value monitor change most estates can make.',
+    apply: () => { box(bLB, 'on'); wire(w1, l1, 'enc', 'TLS · encrypted'); wire(w2, l2, 'enc', 'new TLS session'); srv(0, 'act', 'serving'); srv(1, 'act', 'serving'); srv(2, 'down', 'http fail · out'); log('<span class="k">monitor</span> GET /healthz expect 200<br><span class="ok">web-3 marked down</span> — removed from rotation, users recovered'); } },
+  { title: 'But a deep check has its own failure mode',
+    body: 'Suppose <code>/healthz</code> tests the shared database. When that database wobbles, <strong>all three members fail at once</strong> and the pool empties — turning a degraded dependency into a complete outage. A better check verifies only what that member needs to serve its own requests.',
+    apply: () => { box(bLB, 'bad'); wire(w1, l1, 'enc', 'TLS · encrypted'); wire(w2, l2, 'cut', 'no members'); srvs.forEach((_, i) => srv(i, 'down', 'http fail · out')); log('<span class="bad">shared db latency spike → /healthz fails on all members</span><br><span class="bad">pool 0/3 available — total outage from a partial fault</span>'); } },
+  { title: 'The design that survives both',
+    body: 'Check what the member itself needs, not the whole world; set thresholds so a single blip does not eject a member; use slow-start when one returns and connection draining when it leaves; and configure the balancer so an empty pool serves a maintenance response rather than dropping connections. <strong>Health checking is a design exercise, not a checkbox.</strong>',
+    apply: () => { box(bLB, 'good'); wire(w1, l1, 'enc', 'TLS · encrypted'); wire(w2, l2, 'enc', 'new TLS session'); srv(0, 'act', 'serving'); srv(1, 'act', 'serving'); srv(2, 'up', 'slow-start'); log('<span class="ok">scoped check</span> member-local dependencies only<br><span class="ok">thresholds</span> 3 failures to eject, 2 to return<br><span class="ok">slow-start + draining</span> on transitions<br><span class="ok">empty pool</span> → maintenance page, not connection refused'); } },
+];
+
+const SETS = [PASS, BRIDGE, HEALTH];
+const stepper = new Stepper({ steps: SETS[0], reset, delay: 2900 });
+
+document.querySelectorAll('#scenarios .sc').forEach((b) => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('#scenarios .sc').forEach((x) => x.classList.remove('on'));
+    b.classList.add('on');
+    SC = +b.dataset.s;
+    stepper.load(SETS[SC]);
+  });
+});
+</script>
+</body>
+</html>

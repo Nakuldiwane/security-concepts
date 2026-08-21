@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DDoS defence — Security Concepts</title>
+<meta name="description" content="Three attacks that exhaust three different resources: bandwidth, connection state and application workers. Why volumetric attacks cannot be absorbed on-premises, BGP diversion, SYN cookies, and L7 cost asymmetry.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<style>
+  .meters { display: grid; gap: 10px; }
+  .meter { display: grid; grid-template-columns: 118px 1fr 86px; align-items: center; gap: 11px; }
+  .meter .ml { font: 640 .68rem var(--sans); color: var(--text-2); }
+  .meter .ml span { display: block; font: 400 .55rem var(--sans); color: var(--text-3); }
+  .meter .track {
+    height: 15px; border-radius: 5px; background: var(--bg-raise-2);
+    border: 1px solid var(--line); overflow: hidden; position: relative;
+  }
+  .meter .track i {
+    display: block; height: 100%; width: 0;
+    background: var(--ok); transition: width .5s var(--ease), background .35s;
+  }
+  .meter .track i.warn { background: var(--warn); }
+  .meter .track i.full { background: var(--bad); }
+  /* Capacity line — the point past which nothing you own can help. */
+  .meter .track b {
+    position: absolute; top: -2px; bottom: -2px; width: 2px;
+    background: var(--text-3); opacity: .8;
+  }
+  .meter .mv { font: 700 .68rem var(--mono); color: var(--text-3); text-align: right; }
+  .meter .mv.full { color: var(--bad); }
+  .meter .mv.warn { color: var(--warn); }
+  .meter .mv.ok { color: var(--ok); }
+
+  .where { display: flex; gap: 5px; margin: 16px 0 0; }
+  .wp {
+    flex: 1; border: 1px solid var(--line); border-radius: 8px;
+    background: var(--bg-raise); padding: 8px 6px; text-align: center;
+    transition: all .3s var(--ease);
+  }
+  .wp .wt { font: 640 .63rem var(--sans); color: var(--text-2); }
+  .wp .ws { font-size: .53rem; color: var(--text-3); margin-top: 2px; }
+  .wp.on { border-color: var(--accent); background: #16233c; }
+  .wp.on .wt { color: var(--text); }
+  .wp.saved { border-color: var(--ok); background: rgba(74,222,128,.09); }
+  .wp.saved .wt { color: var(--ok); }
+  .wp.lost { border-color: var(--bad); background: rgba(248,113,113,.11); }
+  .wp.lost .wt { color: var(--bad); }
+  .wp.na { opacity: .3; }
+
+  .tell {
+    margin-top: 13px; font-family: var(--mono); font-size: .68rem; line-height: 1.8;
+    border: 1px dashed var(--line); border-radius: 8px; padding: 9px 11px;
+    color: var(--text-3); min-height: 68px;
+  }
+  .tell .bad { color: var(--bad); }
+  .tell .ok { color: var(--ok); }
+  .tell .wn { color: var(--warn); }
+  .tell .k { color: #7dd3fc; }
+
+  @media (max-width: 700px) {
+    .meter { grid-template-columns: 92px 1fr 62px; gap: 7px; }
+    .where { flex-wrap: wrap; } .wp { flex: 1 1 45%; }
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar"><div class="topbar-in">
+  <a class="brand" href="index.html">← Security Concepts</a>
+  <div class="spacer"></div>
+  <nav></nav>
+</div></div>
+
+<div class="wrap">
+
+<header class="page">
+  <div class="eyebrow" data-eyebrow></div>
+  <h1>DDoS defence</h1>
+  <p class="lede">
+    Every denial-of-service attack works by exhausting a resource, and there are only a few worth
+    exhausting. Identify which one an attack is consuming and the correct defence — and its correct
+    <em>location</em> — follows almost automatically. Get the resource wrong and you will buy equipment
+    that cannot help you.
+  </p>
+</header>
+
+<div class="analogy">
+  <span class="tag">The analogy</span>
+  <p>
+    A <strong>restaurant that takes phone reservations</strong>. There are three completely different ways
+    to shut it down, and they attack three different things.
+  </p>
+  <p>
+    <strong>Fill the street.</strong> Ten thousand people crowd the road outside so genuine customers
+    cannot physically reach the door. Your staff, your kitchen and your phone system are all perfectly
+    healthy and entirely irrelevant — the <em>street</em> is full. Nothing you do inside the building
+    fixes this. Someone has to divert the crowd further away, which is the whole reason volumetric defence
+    happens upstream of you.
+  </p>
+  <p>
+    <strong>Occupy the phone lines.</strong> People ring and hold the line open without speaking. You have
+    twenty lines, so the twenty-first genuine caller gets a busy tone. The kitchen is idle and the street
+    is clear; the exhausted resource is <em>connection state</em>.
+  </p>
+  <p>
+    <strong>Order the most expensive dish, then cancel.</strong> Each call is a real reservation, politely
+    made, indistinguishable from a good customer. But every one costs the kitchen forty minutes of
+    preparation. A handful of callers can now occupy the whole kitchen — the weapon is
+    <strong>cost per request</strong>, not volume.
+  </p>
+</div>
+
+<div class="stage-wrap">
+  <div class="scenarios" id="scenarios">
+    <button class="sc on" data-s="0">Volumetric — fill the pipe</button>
+    <button class="sc" data-s="1">Protocol — exhaust state</button>
+    <button class="sc" data-s="2">Application — cost asymmetry</button>
+  </div>
+
+  <div class="stage">
+    <div class="meters">
+      <div class="meter">
+        <div class="ml">Transit bandwidth<span>10 Gbps circuit</span></div>
+        <div class="track"><i id="m0"></i><b style="left:100%"></b></div>
+        <div class="mv" id="v0">idle</div>
+      </div>
+      <div class="meter">
+        <div class="ml">Connection table<span>firewall + LB state</span></div>
+        <div class="track"><i id="m1"></i><b style="left:100%"></b></div>
+        <div class="mv" id="v1">idle</div>
+      </div>
+      <div class="meter">
+        <div class="ml">Application workers<span>backend thread pool</span></div>
+        <div class="track"><i id="m2"></i><b style="left:100%"></b></div>
+        <div class="mv" id="v2">idle</div>
+      </div>
+    </div>
+
+    <div class="where" id="where">
+      <div class="wp" data-w="0"><div class="wt">Upstream</div><div class="ws">ISP / scrubbing / anycast</div></div>
+      <div class="wp" data-w="1"><div class="wt">Your edge router</div><div class="ws">the 10 Gbps circuit</div></div>
+      <div class="wp" data-w="2"><div class="wt">Firewall / LB</div><div class="ws">state and TLS</div></div>
+      <div class="wp" data-w="3"><div class="wt">Application</div><div class="ws">workers and database</div></div>
+    </div>
+
+    <div class="tell" id="tell"></div>
+  </div>
+
+  <div class="controls">
+    <button class="btn primary" id="bPlay">Play</button>
+    <button class="btn" id="bPrev">Back</button>
+    <button class="btn" id="bNext">Step</button>
+    <button class="btn" id="bReset">Reset</button>
+    <div class="dots" id="dots"></div>
+  </div>
+
+  <div class="caption">
+    <div class="step-title" id="stepTitle">Ready</div>
+    <div class="step-body" id="stepBody"></div>
+  </div>
+</div>
+
+<h2>What is actually happening</h2>
+
+<table>
+  <thead><tr><th>Layer</th><th>Exhausts</th><th>Typical shape</th><th>Defend where</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><strong>Volumetric</strong><br><span class="muted">L3/L4 flood, amplification</span></td>
+      <td>Transit bandwidth</td>
+      <td>Hundreds of Gbps to Tbps. Mostly spoofed and mostly UDP.</td>
+      <td><strong>Upstream only.</strong> Your own equipment is already behind the congestion.</td>
+    </tr>
+    <tr>
+      <td><strong>Protocol</strong><br><span class="muted">SYN flood, TLS renegotiation, slowloris</span></td>
+      <td>Connection state and CPU</td>
+      <td>Modest bandwidth, very high packet or connection rate.</td>
+      <td>Edge device or upstream. SYN cookies, timeouts, rate limits.</td>
+    </tr>
+    <tr>
+      <td><strong>Application</strong><br><span class="muted">L7 request flood</span></td>
+      <td>Workers, database, cache</td>
+      <td>Can be trivially small — a few thousand requests per second.</td>
+      <td>L7 proxy, WAF, cache. Requires understanding the request.</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout bad">
+  <span class="t">The arithmetic that decides your architecture</span>
+  <p>
+    If your internet circuit is 10 Gbps and the attack is 400 Gbps, then <strong>390 Gbps of it is
+    discarded by your provider's congested link before your equipment sees a single packet</strong>. A
+    DDoS appliance at your edge is downstream of the problem. It can be flawless and still watch your
+    service go dark.
+  </p>
+  <p>
+    This is the single most important thing to say on this topic, because it rules out an entire class of
+    proposed solution. Volumetric mitigation must happen somewhere with more capacity than the attack —
+    which means your ISP, a scrubbing provider, or an anycast network. Never on-premises.
+  </p>
+</div>
+
+<h3>Amplification: why a small attacker gets a large attack</h3>
+<p>
+  Volumetric attacks are rarely powered by the attacker's own bandwidth. They abuse services that answer
+  small questions with large answers, and they forge the source address so the answer goes to you.
+</p>
+<table>
+  <thead><tr><th>Service</th><th>Roughly</th><th>Why it works</th></tr></thead>
+  <tbody>
+    <tr><td>DNS (ANY / DNSSEC)</td><td>~50×</td><td>A tiny query returns a large record set.</td></tr>
+    <tr><td>NTP <code>monlist</code></td><td>~500×</td><td>One request returns hundreds of addresses. Largely fixed now, but the pattern is the lesson.</td></tr>
+    <tr><td>memcached</td><td>~10,000×</td><td>Exposed on UDP with no authentication and a large stored value.</td></tr>
+    <tr><td>CLDAP, SSDP, SNMP</td><td>50–70×</td><td>Same pattern: UDP, no handshake, verbose reply.</td></tr>
+  </tbody>
+</table>
+<p>
+  Two structural facts follow. First, <strong>amplification requires UDP</strong> — there is no handshake,
+  so the source address can be forged. Second, it requires the internet to accept spoofed packets, which
+  is what BCP 38 source-address validation exists to prevent and which remains unevenly deployed. That is
+  also the reason volumetric floods are hard to trace: the sources you see are victims, not attackers.
+</p>
+<p>
+  The defensive lesson pointed at yourself: audit what <em>you</em> expose on UDP. An open resolver or a
+  memcached instance reachable from the internet makes you a weapon in someone else's attack, and it is
+  the sort of finding that turns up in an interview question about hardening.
+</p>
+
+<h3>Where mitigation can live, and how fast each one is</h3>
+<table>
+  <thead><tr><th>Model</th><th>How it works</th><th>Time to mitigate</th><th>Trade-off</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><strong>Always-on proxy</strong><br><span class="muted">CDN or scrubbing proxy</span></td>
+      <td>DNS points at the provider. All traffic transits them permanently.</td>
+      <td><strong>Immediate</strong> — they are already in the path.</td>
+      <td>They terminate TLS, so they hold a certificate and see plaintext. Your origin must be hidden or the protection is trivially bypassed.</td>
+    </tr>
+    <tr>
+      <td><strong>On-demand BGP diversion</strong></td>
+      <td>Under attack you announce your prefix from the scrubbing centre; clean traffic returns over a tunnel.</td>
+      <td>Minutes — detection, decision, announcement, convergence.</td>
+      <td>You need a <strong>/24 or larger</strong> to announce, and those first minutes are an outage. Best for protecting whole networks rather than one service.</td>
+    </tr>
+    <tr>
+      <td><strong>Anycast</strong></td>
+      <td>The same address announced from many locations; attack traffic is split across all of them.</td>
+      <td>Immediate, structural.</td>
+      <td>Requires a distributed footprint. This is how large DNS and CDN platforms survive by default.</td>
+    </tr>
+    <tr>
+      <td><strong>ISP blackhole</strong><br><span class="muted">RTBH</span></td>
+      <td>Your provider drops all traffic to the targeted address.</td>
+      <td>Fast.</td>
+      <td>It <em>completes</em> the denial of service for that address. A tool for protecting everything else, not for staying up.</td>
+    </tr>
+    <tr>
+      <td><strong>On-premises appliance</strong></td>
+      <td>Inspects and scrubs at your edge.</td>
+      <td>Immediate.</td>
+      <td>Useful for protocol and L7 attacks. <strong>Structurally useless against volumetric</strong>, per the arithmetic above.</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout warn">
+  <span class="t">Two details that only come from having done this</span>
+  <p>
+    <strong>Lower your DNS TTL before you need to.</strong> If the plan is to redirect traffic to a
+    scrubbing provider by changing DNS, a 24-hour TTL means a 24-hour partial outage. TTLs must already be
+    short — 60 to 300 seconds — as a standing configuration, because you cannot usefully shorten a TTL
+    during an attack.
+  </p>
+  <p>
+    <strong>Hide the origin, or always-on protection is decorative.</strong> If the origin's real address
+    is discoverable — historical DNS records, certificate transparency logs, an unproxied mail or FTP
+    record, an error page leaking it — the attacker simply targets it directly and bypasses the provider
+    entirely. Origin addresses should also firewall to accept traffic only from the provider's ranges.
+  </p>
+</div>
+
+<h3>Protocol attacks and the state problem</h3>
+<p>
+  A SYN flood does not need bandwidth; it needs your willingness to remember things. Each SYN causes an
+  entry in a connection table awaiting a handshake that never completes, and the table is finite.
+</p>
+<table>
+  <thead><tr><th>Defence</th><th>Mechanism</th></tr></thead>
+  <tbody>
+    <tr><td><strong>SYN cookies</strong></td><td>Stop storing state. Encode the connection details into the sequence number and reconstruct them if the final ACK arrives. Unbounded pending connections at the cost of losing a few TCP options.</td></tr>
+    <tr><td><strong>SYN proxy</strong></td><td>The edge device completes handshakes on the server's behalf and only forwards sessions that turn out to be real.</td></tr>
+    <tr><td><strong>Aggressive timeouts</strong></td><td>Half-open and idle connections expire quickly. Cheap, effective, and the first thing to check.</td></tr>
+    <tr><td><strong>Connection rate limits per source</strong></td><td>Works well against a few sources, poorly against a large distributed botnet — the D in DDoS is doing real work here.</td></tr>
+  </tbody>
+</table>
+<p>
+  Slowloris deserves a mention because it inverts the intuition: it holds connections open by sending
+  headers <em>very slowly</em>, never completing a request. Rate limiting does not catch it — the request
+  rate is almost zero. The defences are minimum data-rate enforcement and request timeouts, and an L7
+  proxy that buffers a complete request before ever opening a connection to the backend.
+</p>
+
+<h3>Application-layer attacks and cost asymmetry</h3>
+<p>
+  This is the class that is growing, because it is cheap for the attacker and expensive to distinguish. The
+  requests are legitimate; the economics are the attack.
+</p>
+<table>
+  <thead><tr><th>Request</th><th>Attacker cost</th><th>Your cost</th></tr></thead>
+  <tbody>
+    <tr><td>Static asset</td><td>One request</td><td>Nearly nothing — cached at the edge</td></tr>
+    <tr><td>Search with a rare term</td><td>One request</td><td>A full-text query that cannot be cached</td></tr>
+    <tr><td>Report or export generation</td><td>One request</td><td>Seconds of CPU and a large result set</td></tr>
+    <tr><td>Login attempt</td><td>One request</td><td>A deliberately slow password hash — your own hardening, used against you</td></tr>
+    <tr><td>GraphQL nested query</td><td>One request</td><td>Potentially thousands of resolver calls</td></tr>
+  </tbody>
+</table>
+<p>
+  The defences follow the asymmetry rather than the volume:
+</p>
+<table>
+  <thead><tr><th>Defence</th><th>Why it works</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Cache aggressively</strong></td><td>The cheapest DDoS control there is. Anything served from cache never reaches a worker. A high cache-hit ratio is a security property.</td></tr>
+    <tr><td><strong>Rate limit by identity, not just IP</strong></td><td>Per account and per token, not only per address — and this depends on having the real client IP, which termination destroys unless <code>X-Forwarded-For</code> is handled correctly. See <a href="load-balancing.html">load balancing</a>.</td></tr>
+    <tr><td><strong>Bound expensive operations</strong></td><td>Query depth and complexity limits on GraphQL, pagination caps, timeouts, queue depth limits, async processing for exports.</td></tr>
+    <tr><td><strong>Challenge, do not classify</strong></td><td>A proof-of-work or JavaScript challenge raises attacker cost per request rather than requiring you to identify bots perfectly.</td></tr>
+    <tr><td><strong>Shed load deliberately</strong></td><td>Decide in advance what to turn off. A read-only mode that keeps the catalogue up while disabling search is a far better outcome than everything falling over.</td></tr>
+  </tbody>
+</table>
+
+<div class="callout info">
+  <span class="t">The point that is really an architecture point</span>
+  <p>
+    If your application falls over at two thousand requests per second, you do not have a DDoS problem —
+    you have a capacity and efficiency problem that a modest attacker can trigger. Graceful degradation,
+    caching, autoscaling with sane limits, backpressure and circuit breakers are DDoS controls, and they
+    are usually cheaper than mitigation services.
+  </p>
+  <p>
+    Saying this out loud reframes the question well: much of DDoS resilience is ordinary good
+    architecture, and the specialist services exist for the volumetric case you genuinely cannot engineer
+    your way out of.
+  </p>
+</div>
+
+<h3>Two things people forget</h3>
+<p>
+  <strong>DNS is both a target and a dependency.</strong> Take down authoritative DNS and every service
+  behind it becomes unreachable regardless of how well the applications are protected. Use a provider with
+  a large anycast footprint, use more than one, and check that your registrar account is as well protected
+  as your production estate.
+</p>
+<p>
+  <strong>A DDoS is sometimes the diversion.</strong> While everyone is on a bridge call about
+  availability, nobody is reading authentication logs. Extortion is also common — an attack, a demand, and
+  a threat of more. Both belong in the runbook, which should say who has authority to engage the
+  scrubbing provider and who talks to customers, because those decisions do not want to be made for the
+  first time at two in the morning.
+</p>
+
+<h3>Cloud and product mapping</h3>
+<table>
+  <thead><tr><th>Service</th><th>What it covers</th></tr></thead>
+  <tbody>
+    <tr><td><strong>AWS Shield Standard</strong></td><td>Free, always on, L3/L4 at the edge. Genuinely useful and often forgotten.</td></tr>
+    <tr><td><strong>AWS Shield Advanced</strong></td><td>Adds L7 protection, cost protection during an attack, and access to the response team. Priced per organisation, so it is a procurement decision.</td></tr>
+    <tr><td><strong>Azure DDoS Protection</strong></td><td>Standard tier applies adaptive per-resource tuning at the virtual network level.</td></tr>
+    <tr><td><strong>Cloudflare / Akamai</strong></td><td>Always-on anycast proxy combining DDoS absorption with <a href="waf.html">WAF</a> and bot management. Remember they terminate TLS.</td></tr>
+    <tr><td><strong>Arbor, Radware</strong></td><td>On-premises and scrubbing-centre detection and mitigation. Good for protocol and L7; volumetric still needs upstream capacity.</td></tr>
+  </tbody>
+</table>
+<p>
+  One cloud detail worth knowing: autoscaling turns an availability attack into a
+  <strong>billing</strong> attack. Without limits you stay up and receive an enormous invoice, which is
+  why AWS Shield Advanced sells cost protection and why maximum scale limits are a security control rather
+  than a finance one.
+</p>
+
+<h2>The interview angle</h2>
+
+<div class="callout ok">
+  <span class="t">"How would you protect our public services from DDoS?"</span>
+  <p>
+    "I would separate it by which resource is being exhausted, because the answers live in different
+    places. Volumetric I cannot defend on-premises at all — if the attack is 400 Gbps and my circuit is
+    10, the congestion is upstream of everything I own. So that is an always-on anycast proxy or CDN in
+    front of the public services, with the origin addresses hidden and firewalled to accept only the
+    provider's ranges, plus a BGP diversion arrangement with a scrubbing provider for the wider network."
+  </p>
+  <p>
+    "Protocol attacks I can handle at the edge: SYN cookies, aggressive half-open timeouts, and an L7
+    proxy that buffers complete requests so slowloris never reaches a backend worker. Application layer is
+    about cost asymmetry rather than volume — so cache aggressively because anything served from cache
+    never touches a worker, rate limit per account and token rather than only per IP, cap expensive
+    operations like exports and nested GraphQL queries, and decide in advance what to shed."
+  </p>
+  <p>
+    "Two things I would fix before buying anything: DNS TTLs down to a few minutes as a standing
+    configuration, because you cannot shorten a TTL during an attack, and authoritative DNS on a large
+    anycast provider with a second one configured. And I would put maximum scale limits on the autoscaling
+    groups, because in cloud an unmitigated attack becomes a billing incident rather than an outage."
+  </p>
+</div>
+
+<div class="callout info">
+  <span class="t">Likely follow-ups</span>
+  <p>
+    <em>"Why not just buy a bigger DDoS appliance?"</em> — Because it sits behind your transit circuit.
+    Volumetric congestion happens upstream of it.
+  </p>
+  <p>
+    <em>"We are behind a CDN, so we are safe?"</em> — Only if the origin cannot be reached directly.
+    Certificate transparency logs, historical DNS and unproxied records leak origins constantly.
+  </p>
+  <p>
+    <em>"How do you tell an attack from a marketing campaign?"</em> — Baselines plus shape. Real traffic
+    has a referrer mix, cache-hit patterns, session depth and geographic distribution that floods usually
+    do not. This is why you need normal-day telemetry before the event.
+  </p>
+  <p>
+    <em>"Can you trace it?"</em> — Usually not to the origin. Volumetric sources are spoofed or are
+    themselves victims of amplification, which is what BCP 38 is meant to address.
+  </p>
+</div>
+
+<div class="prevnext" data-prevnext></div>
+
+<footer class="site">
+  Part of a security architecture study set. Amplification factors are approximate and vary by
+  configuration.
+</footer>
+
+</div>
+
+<script src="assets/app.js"></script>
+<script>
+const M = [0, 1, 2].map((i) => document.getElementById('m' + i));
+const V = [0, 1, 2].map((i) => document.getElementById('v' + i));
+const WPS = [...document.querySelectorAll('#where .wp')];
+const tellEl = document.getElementById('tell');
+
+function set(i, pct, label) {
+  const cls = pct >= 100 ? 'full' : pct >= 70 ? 'warn' : '';
+  M[i].className = cls;
+  M[i].style.width = Math.min(pct, 100) + '%';
+  V[i].className = 'mv ' + (pct >= 100 ? 'full' : pct >= 70 ? 'warn' : pct > 0 ? 'ok' : '');
+  V[i].textContent = label;
+}
+function wp(i, c) { if (WPS[i]) WPS[i].className = 'wp ' + c; }
+function tell(html) { tellEl.innerHTML = html; }
+
+let SC = 0;
+function reset() {
+  [0, 1, 2].forEach((i) => set(i, 0, 'idle'));
+  WPS.forEach((w) => (w.className = 'wp'));
+  tell('');
+}
+
+/* ---- Scenario 0: volumetric ---- */
+const VOL = [
+  { title: 'A normal Tuesday',
+    body: 'About 1.4 Gbps of real traffic on a 10 Gbps circuit. Connection table and worker pool are comfortable. This is the baseline you need to have measured <em>before</em> an incident, or you cannot tell an attack from a good marketing day.',
+    apply: () => { set(0, 14, '1.4 Gbps'); set(1, 18, '18%'); set(2, 22, '22%'); tell('<span class="k">baseline</span> 1.4 Gbps · 40k sessions · p95 latency 120ms'); } },
+  { title: 'A UDP amplification flood begins',
+    body: 'Spoofed DNS queries sent to thousands of open resolvers, all with <em>your</em> address as the source. The replies converge on you. The attacker spent a few hundred megabits to generate this.',
+    apply: () => { set(0, 62, '6.2 Gbps'); set(1, 20, '20%'); set(2, 24, '24%'); wp(0, 'on'); tell('<span class="wn">inbound 6.2 Gbps</span> · udp/53 replies · ~50× amplification<br><span class="k">sources</span> 41,000 open resolvers — all victims, not attackers'); } },
+  { title: 'The circuit saturates',
+    body: 'At 10 Gbps the link is full. Genuine traffic is now competing with the flood for the same congested pipe and losing a share of it. Note the other two meters: <strong>the firewall and the application are still perfectly healthy</strong>.',
+    apply: () => { set(0, 100, '10 Gbps'); set(1, 22, '22%'); set(2, 20, '20%'); wp(0, 'on'); wp(1, 'lost'); tell('<span class="bad">circuit saturated — 10/10 Gbps</span><br><span class="bad">legitimate traffic loss ~78%</span><br><span class="k">firewall + app</span> healthy and idle — they see almost nothing'); } },
+  { title: 'And the real attack is far larger than the pipe',
+    body: 'The flood is actually 400 Gbps. Your provider is discarding 390 Gbps of it on their own congested links before a single packet reaches your equipment. <strong>Everything you own is downstream of the problem.</strong>',
+    apply: () => { set(0, 100, '400 Gbps'); set(1, 22, '22%'); set(2, 20, '20%'); wp(0, 'lost'); wp(1, 'lost'); wp(2, 'na'); wp(3, 'na'); tell('<span class="bad">attack volume 400 Gbps vs 10 Gbps circuit</span><br><span class="bad">390 Gbps dropped upstream — you never see it</span><br><span class="wn">an on-prem scrubbing appliance here would be flawless and useless</span>'); } },
+  { title: 'Blackholing stops the pain, not the outage',
+    body: 'You ask the ISP to null-route the targeted address. The link recovers and everything <em>else</em> you host survives — but the target is now definitively unreachable. This is a tool for containing collateral damage, not for staying available.',
+    apply: () => { set(0, 12, '1.2 Gbps'); set(1, 14, '14%'); set(2, 10, '10%'); wp(0, 'on'); wp(1, 'saved'); wp(2, 'saved'); wp(3, 'lost'); tell('<span class="ok">RTBH announced — circuit recovered</span><br><span class="bad">target address unreachable — DoS completed, deliberately</span><br><span class="k">use for</span> protecting the other services sharing that circuit'); } },
+  { title: 'Diversion to a scrubbing centre',
+    body: 'You announce your prefix from the scrubbing provider instead. They have terabits of capacity, drop the flood, and return clean traffic over a tunnel. It works — and it took minutes to detect, decide, announce and converge, all of which were an outage. It also requires a <strong>/24 or larger</strong> to announce.',
+    apply: () => { set(0, 16, '1.6 Gbps clean'); set(1, 19, '19%'); set(2, 23, '23%'); wp(0, 'saved'); wp(1, 'saved'); wp(2, 'saved'); wp(3, 'saved'); tell('<span class="ok">prefix announced via scrubbing centre</span><br><span class="ok">400 Gbps absorbed upstream · clean traffic over GRE</span><br><span class="wn">time to mitigate ~7 min — all of it downtime</span>'); } },
+  { title: 'Always-on is the design that avoids those minutes',
+    body: 'An anycast proxy or CDN permanently in front of the service absorbs this structurally — no detection, no decision, no convergence. The conditions: the provider terminates TLS and holds a certificate, and <strong>the origin must be hidden and firewalled to their ranges</strong>, or the attacker simply aims at the origin instead.',
+    apply: () => { set(0, 8, '0.8 Gbps'); set(1, 12, '12%'); set(2, 21, '21%'); wp(0, 'saved'); wp(1, 'saved'); wp(2, 'saved'); wp(3, 'saved'); tell('<span class="ok">always-on anycast — attack split across 300+ PoPs</span><br><span class="ok">time to mitigate: 0 — already in path</span><br><span class="k">conditions</span> provider holds the cert · origin hidden · origin ACL = provider ranges only'); } },
+];
+
+/* ---- Scenario 1: protocol ---- */
+const PROTO = [
+  { title: 'Barely any bandwidth at all',
+    body: 'A SYN flood at roughly 300 Mbps — three per cent of the circuit. Any capacity-based alert stays silent. This attack is not trying to fill the pipe.',
+    apply: () => { set(0, 17, '1.7 Gbps'); set(1, 30, '30%'); set(2, 22, '22%'); wp(1, 'on'); tell('<span class="k">inbound</span> 1.7 Gbps total · <span class="wn">2.4M SYN/s</span><br><span class="k">bandwidth alarms</span> silent — 17% utilisation'); } },
+  { title: 'Every SYN asks you to remember something',
+    body: 'Each SYN creates a half-open entry in the firewall and load balancer state tables, waiting for a handshake that will never complete. The attacker sends no third packet and pays almost nothing.',
+    apply: () => { set(0, 17, '1.7 Gbps'); set(1, 74, '74%'); set(2, 22, '22%'); wp(1, 'on'); wp(2, 'on'); tell('<span class="wn">connection table 74%</span> — half-open entries accumulating<br><span class="k">each entry</span> ~250 bytes of state, 30s default timeout'); } },
+  { title: 'The table fills, and new sessions are refused',
+    body: 'At capacity the device cannot accept another connection — including legitimate ones. The application behind it is idle and healthy; it simply never receives anything. <strong>The exhausted resource is state, not bandwidth or CPU.</strong>',
+    apply: () => { set(0, 18, '1.8 Gbps'); set(1, 100, 'FULL'); set(2, 8, '8%'); wp(1, 'on'); wp(2, 'lost'); wp(3, 'na'); tell('<span class="bad">connection table exhausted</span><br><span class="bad">new sessions refused — including real users</span><br><span class="k">application</span> 8% utilised, waiting for work that never arrives'); } },
+  { title: 'SYN cookies: stop keeping state',
+    body: 'Instead of storing the half-open connection, encode it into the sequence number and reconstruct it only if a valid final ACK returns. Pending connections become effectively unlimited. The cost is losing some TCP options — a good trade.',
+    apply: () => { set(0, 18, '1.8 Gbps'); set(1, 26, '26%'); set(2, 21, '21%'); wp(1, 'saved'); wp(2, 'saved'); wp(3, 'saved'); tell('<span class="ok">SYN cookies enabled</span> — no state until handshake completes<br><span class="ok">table 26%</span> · only real sessions consume entries<br><span class="wn">cost</span> some TCP options unavailable on cookie-validated sessions'); } },
+  { title: 'Add timeouts and a SYN proxy',
+    body: 'Aggressive half-open timeouts shrink the window in which state can accumulate — often the fastest first fix. A SYN proxy at the edge completes handshakes on the server\'s behalf and forwards only sessions that turn out to be real.',
+    apply: () => { set(0, 18, '1.8 Gbps'); set(1, 20, '20%'); set(2, 22, '22%'); wp(0, 'saved'); wp(1, 'saved'); wp(2, 'saved'); wp(3, 'saved'); tell('<span class="ok">half-open timeout 30s → 5s</span><br><span class="ok">SYN proxy at edge</span> — only completed handshakes forwarded<br><span class="k">note</span> per-source rate limits help little here — the botnet is genuinely distributed'); } },
+  { title: 'Slowloris inverts the whole intuition',
+    body: 'The same resource — connection state — attacked from the opposite direction: a few hundred connections held open by sending headers <em>extremely slowly</em>, never finishing a request. Rate limiting cannot see it, because the request rate is nearly zero. The answers are minimum data-rate enforcement, request timeouts, and an L7 proxy that buffers a complete request before opening anything to the backend.',
+    apply: () => { set(0, 2, '30 Mbps'); set(1, 88, '88%'); set(2, 6, '6%'); wp(1, 'on'); wp(2, 'lost'); tell('<span class="wn">30 Mbps · 400 connections · 0.3 req/s</span><br><span class="bad">worker pool held open — nothing looks like a flood</span><br><span class="ok">fix</span> min data rate + request timeout + buffering L7 proxy'); } },
+];
+
+/* ---- Scenario 2: application ---- */
+const APP = [
+  { title: 'Four thousand requests per second',
+    body: 'Trivial by volumetric standards — well under 1 per cent of the circuit — and every request is a completely valid, well-formed, authenticated search query. Nothing here is malformed, so a <a href="waf.html">WAF</a> rule set has nothing to match on.',
+    apply: () => { set(0, 6, '0.6 Gbps'); set(1, 24, '24%'); set(2, 35, '35%'); wp(3, 'on'); tell('<span class="k">4,000 req/s</span> · GET /search?q=&lt;rare term&gt;<br><span class="k">each request</span> valid, authenticated, unique query string'); } },
+  { title: 'Unique queries defeat the cache',
+    body: 'Each search term is different, so nothing can be served from cache. Every single request reaches a worker and becomes a full-text database query — which is the entire design of the attack.',
+    apply: () => { set(0, 6, '0.6 Gbps'); set(1, 26, '26%'); set(2, 78, '78%'); wp(3, 'on'); tell('<span class="wn">cache hit ratio 94% → 3%</span><br><span class="wn">every request reaches a worker → full-text query</span>'); } },
+  { title: 'The cost asymmetry, quantified',
+    body: 'One HTTP request costs the attacker a few hundred bytes. It costs you a database query, a result set and CPU. That ratio is the weapon — not packets per second.',
+    apply: () => { set(0, 7, '0.7 Gbps'); set(1, 28, '28%'); set(2, 100, 'SATURATED'); wp(2, 'on'); wp(3, 'lost'); tell('<span class="bad">worker pool saturated · queue depth climbing</span><br><span class="bad">p95 latency 120ms → 14s · timeouts cascading</span><br><span class="k">attacker cost</span> ~600 bytes/req &nbsp; <span class="k">your cost</span> ~180ms CPU/req'); } },
+  { title: 'Bandwidth and state never moved',
+    body: 'This is why volumetric tooling and a scrubbing service would report a quiet day. The circuit is at 7 per cent and the connection table is fine. <strong>Only the resource nobody was watching is gone.</strong>',
+    apply: () => { set(0, 7, '0.7 Gbps'); set(1, 28, '28%'); set(2, 100, 'SATURATED'); wp(0, 'na'); wp(1, 'na'); wp(2, 'on'); wp(3, 'lost'); tell('<span class="k">upstream scrubbing</span> reports normal — nothing to scrub<br><span class="k">circuit</span> 7% &nbsp; <span class="k">state table</span> 28% &nbsp; <span class="bad">workers 100%</span>'); } },
+  { title: 'Bound the expensive operation',
+    body: 'Cap result sizes, enforce query timeouts, require a minimum term length, limit pagination depth, and push search onto a dedicated pool so it cannot starve checkout. <strong>Bulkheads for compute</strong> — the same idea as <a href="segmentation.html">segmentation</a>, applied to resources.',
+    apply: () => { set(0, 7, '0.7 Gbps'); set(1, 27, '27%'); set(2, 62, '62%'); wp(2, 'saved'); wp(3, 'on'); tell('<span class="ok">query timeout 2s · result cap 100 · min term length 3</span><br><span class="ok">search on isolated worker pool</span> — checkout unaffected<br><span class="wn">search degraded, site alive</span>'); } },
+  { title: 'Rate limit by identity, and challenge the rest',
+    body: 'Per-token and per-account limits rather than per-IP, since a botnet has many addresses and one stolen token. This depends entirely on knowing the real client — so <code>X-Forwarded-For</code> handling from <a href="load-balancing.html">the load balancer</a> is load-bearing here. Then a proof-of-work challenge raises attacker cost instead of requiring perfect bot classification.',
+    apply: () => { set(0, 5, '0.5 Gbps'); set(1, 22, '22%'); set(2, 34, '34%'); wp(0, 'saved'); wp(1, 'saved'); wp(2, 'saved'); wp(3, 'saved'); tell('<span class="ok">rate limit: 30 searches/min per account</span> (not per IP)<br><span class="ok">JS + proof-of-work challenge on anomalous clients</span><br><span class="ok">workers 34% · p95 back to 140ms</span>'); } },
+  { title: 'And decide the degradation before the incident',
+    body: 'A read-only mode that keeps the catalogue and checkout working while search is disabled is a far better outcome than everything collapsing. Load shedding is a design decision made in advance — which is really the whole lesson of this page: <strong>most application-layer DDoS resilience is ordinary good architecture</strong>, and specialist services exist for the volumetric case you cannot engineer around.',
+    apply: () => { set(0, 5, '0.5 Gbps'); set(1, 20, '20%'); set(2, 30, '30%'); WPS.forEach((_, i) => wp(i, 'saved')); tell('<span class="ok">documented shed order</span> search → recommendations → reviews → (never) checkout<br><span class="ok">circuit breakers + backpressure + max autoscale limits</span><br><span class="k">cloud note</span> without scale limits this becomes a billing incident, not an outage'); } },
+];
+
+const SETS = [VOL, PROTO, APP];
+const stepper = new Stepper({ steps: SETS[0], reset, delay: 3000 });
+
+document.querySelectorAll('#scenarios .sc').forEach((b) => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('#scenarios .sc').forEach((x) => x.classList.remove('on'));
+    b.classList.add('on');
+    SC = +b.dataset.s;
+    stepper.load(SETS[SC]);
+  });
+});
+</script>
+</body>
+</html>

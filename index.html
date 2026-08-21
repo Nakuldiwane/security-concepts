@@ -4,18 +4,47 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Security Concepts — animated explainers for security architects</title>
-<meta name="description" content="Eight security architecture concepts, each with an analogy and a step-through animation: IAM policy evaluation, Zero Trust, STRIDE, TLS inspection, RBAC vs ABAC, Kubernetes admission control, SABSA and TOGAF, and AI agent authorisation.">
+<meta name="description" content="Sixteen security architecture concepts, each with an analogy and a step-through animation: firewall policy, segmentation, IPS/IDS, load balancing and TLS, WAF, DDoS, cloud network security, IAM, RBAC vs ABAC, Zero Trust, STRIDE, Kubernetes admission, pipeline security, SABSA and TOGAF, and AI agent authorisation.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="assets/style.css">
 <style>
   .hero { padding: 66px 0 10px; }
   .hero h1 { font-size: clamp(2rem, 5.5vw, 3.1rem); }
-  .hero .sub { font-size: 1.12rem; color: var(--text-2); max-width: 640px; margin-top: 14px; }
+  .hero .sub { font-size: 1.12rem; color: var(--text-2); max-width: 660px; margin-top: 14px; }
   .how { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin: 30px 0 8px; }
   .how .h { border: 1px solid var(--line); border-radius: var(--r); padding: 16px 18px; background: rgba(19,24,36,.55); }
   .how .h .num { font-family: var(--mono); font-size: .7rem; color: var(--accent); }
   .how .h .ttl { font-weight: 620; color: var(--text); margin: 5px 0 5px; font-size: .96rem; }
   .how .h .txt { font-size: .87rem; color: var(--text-2); line-height: 1.55; }
+
+  /* Sixteen tiles need grouping or the page reads as a wall. */
+  .ghead {
+    display: flex; align-items: baseline; gap: 11px;
+    margin: 34px 0 -6px; padding-bottom: 9px;
+    border-bottom: 1px solid var(--line-soft);
+  }
+  .ghead h3 { margin: 0; font-size: 1.02rem; letter-spacing: -.01em; }
+  .ghead .gn {
+    font: 600 .68rem var(--mono); color: var(--text-3);
+    white-space: nowrap;
+  }
+  .ghead .gd { font-size: .85rem; color: var(--text-3); }
+  .grid { margin-top: 16px; }
+
+  .path { counter-reset: p; margin: 6px 0 0; padding: 0; list-style: none; }
+  .path li {
+    position: relative; padding: 7px 0 7px 30px;
+    font-size: .92rem; color: var(--text-2); line-height: 1.6;
+    border-bottom: 1px solid var(--line-soft);
+  }
+  .path li:last-child { border-bottom: 0; }
+  .path li::before {
+    counter-increment: p; content: counter(p);
+    position: absolute; left: 0; top: 8px;
+    width: 20px; height: 20px; border-radius: 50%;
+    background: var(--bg-raise-2); border: 1px solid var(--line);
+    color: var(--text-3); font: 700 .66rem/19px var(--mono); text-align: center;
+  }
 </style>
 </head>
 <body>
@@ -23,19 +52,7 @@
 <div class="topbar"><div class="topbar-in">
   <a class="brand" href="index.html">Security Concepts</a>
   <div class="spacer"></div>
-  <nav>
-    <a href="iam.html">IAM</a>
-    <a href="zero-trust.html">Zero Trust</a>
-    <a href="stride.html">STRIDE</a>
-    <a href="tls-inspection.html">TLS</a>
-    <a href="rbac-abac.html">RBAC/ABAC</a>
-    <a href="k8s-admission.html">K8s</a>
-    <a href="sabsa-togaf.html">SABSA</a>
-    <a href="mcp-agent-auth.html">AI agents</a>
-    <a href="market.html">Market</a>
-    <a href="interview-prep.html">Interview prep</a>
-    <a href="resources.html">Resources</a>
-  </nav>
+  <nav></nav>
 </div></div>
 
 <div class="wrap">
@@ -44,9 +61,9 @@
   <div class="eyebrow">Security architecture, one animation at a time</div>
   <h1>Concepts you can watch happen</h1>
   <p class="sub">
-    Eight things a security architect is expected to explain on a whiteboard. Each one starts with an
-    everyday analogy, then a step-through animation of the real mechanism, then the version of the
-    question an interview panel will actually ask.
+    Sixteen things a security architect is expected to draw on a whiteboard. Each one starts with an
+    everyday analogy, then a step-through animation of the real mechanism — including the scenario where
+    it fails — then the version of the question an interview panel will actually ask.
   </p>
   <div class="chips">
     <span class="chip">Analogy first</span>
@@ -60,12 +77,12 @@
   <div class="h">
     <div class="num">01</div>
     <div class="ttl">Start with the analogy</div>
-    <div class="txt">A mental model you already have — a hotel keycard, a restaurant kitchen, a sealed letter — before any jargon arrives.</div>
+    <div class="txt">A mental model you already have — a bouncer with a list, a ship's bulkheads, a call centre switchboard — before any jargon arrives.</div>
   </div>
   <div class="h">
     <div class="num">02</div>
     <div class="ttl">Watch the mechanism</div>
-    <div class="txt">Step through it at your own pace, or press play. Most pages have more than one scenario, including the one where it fails.</div>
+    <div class="txt">Step through it at your own pace, or press play. Every page has two or three scenarios, and at least one of them is a failure.</div>
   </div>
   <div class="h">
     <div class="num">03</div>
@@ -74,86 +91,211 @@
   </div>
 </div>
 
-<h2>The eight concepts</h2>
+<div class="ghead">
+  <span class="gn">01 – 04</span>
+  <h3>Network and infrastructure</h3>
+  <span class="gd">the spine everything else hangs off</span>
+</div>
+
+<div class="grid">
+  <a class="tile" href="firewall-policy.html">
+    <div class="n">01 · Network</div>
+    <div class="h">Firewall policy architecture</div>
+    <div class="d">Seven processing stages, then the two faults that hide in every mature rulebase: the deny rule that is never reached, and the allow rule with inspection switched off.</div>
+    <div class="a">Analogy: a bouncer reading a numbered list, top down</div>
+  </a>
+
+  <a class="tile" href="segmentation.html">
+    <div class="n">02 · Network</div>
+    <div class="h">Segmentation</div>
+    <div class="d">One compromised workstation, three times over — flat, macro-segmented, micro-segmented. Fifteen machines reachable becomes four, then one.</div>
+    <div class="a">Analogy: a ship's watertight compartments</div>
+  </a>
+
+  <a class="tile" href="ips-ids.html">
+    <div class="n">03 · Network</div>
+    <div class="h">IPS and IDS</div>
+    <div class="d">The same exploit against a sensor beside the path and one inside it — then inside TLS, where the device reports healthy while inspecting nothing.</div>
+    <div class="a">Analogy: a guard in the doorway, or watching a monitor</div>
+  </a>
+
+  <a class="tile" href="load-balancing.html">
+    <div class="n">04 · Network</div>
+    <div class="h">Load balancing and TLS termination</div>
+    <div class="d">Where TLS terminates decides where you can inspect anything. Plus the spoofed forwarded header, and the health check that keeps a dead server in rotation.</div>
+    <div class="a">Analogy: a call centre switchboard</div>
+  </a>
+</div>
+
+<div class="ghead">
+  <span class="gn">05 – 07</span>
+  <h3>Traffic inspection, application edge and availability</h3>
+  <span class="gd">where encryption and cost asymmetry bite</span>
+</div>
+
+<div class="grid">
+  <a class="tile" href="tls-inspection.html">
+    <div class="n">05 · Network</div>
+    <div class="h">TLS inspection</div>
+    <div class="d">Two encrypted sessions, plaintext in the middle, and the trust-store decision that makes it invisible. Plus what certificate pinning does to it.</div>
+    <div class="a">Analogy: a mailroom that opens and reseals your post</div>
+  </a>
+
+  <a class="tile" href="waf.html">
+    <div class="n">06 · Application</div>
+    <div class="h">Web application firewall</div>
+    <div class="d">Anomaly scoring blocks an injection, then blocks a customer with an apostrophe in their name — then completely misses an authorisation flaw, correctly.</div>
+    <div class="a">Analogy: a clerk checking forms, two ways</div>
+  </a>
+
+  <a class="tile" href="ddos.html">
+    <div class="n">07 · Availability</div>
+    <div class="h">DDoS defence</div>
+    <div class="d">Three attacks exhausting three different resources. Watch a 400 Gbps flood make every device you own irrelevant, and 4,000 requests do the same thing quietly.</div>
+    <div class="a">Analogy: fill the street, hold the phone lines, or order the expensive dish</div>
+  </a>
+</div>
+
+<div class="ghead">
+  <span class="gn">08, 13 – 14</span>
+  <h3>Cloud and platform</h3>
+  <span class="gd">the same ideas, with none of the same habits</span>
+</div>
+
+<div class="grid">
+  <a class="tile" href="cloud-network.html">
+    <div class="n">08 · Cloud</div>
+    <div class="h">Cloud network security</div>
+    <div class="d">Why a stateless ACL breaks return traffic, why two peerings do not make a path, and how a private subnet with no internet route still exfiltrates to someone else's bucket.</div>
+    <div class="a">Analogy: moving into a serviced office tower</div>
+  </a>
+
+  <a class="tile" href="k8s-admission.html">
+    <div class="n">13 · Platform</div>
+    <div class="h">Kubernetes admission control</div>
+    <div class="d">Follow a pod spec through the API server. Watch webhooks silently rewrite it, then reject a privileged container before it exists.</div>
+    <div class="a">Analogy: a restaurant kitchen and its head chef</div>
+  </a>
+
+  <a class="tile" href="pipeline.html">
+    <div class="n">14 · DevSecOps</div>
+    <div class="h">Pipeline security and policy-as-code</div>
+    <div class="d">Seven gates from commit to cluster — then watch an engineer skip six of them at 02:40 and get stopped by the only one that cannot be bypassed.</div>
+    <div class="a">Analogy: inspection stations on a factory line</div>
+  </a>
+</div>
+
+<div class="ghead">
+  <span class="gn">09 – 10</span>
+  <h3>Identity and access</h3>
+  <span class="gd">who may do what, and how it is decided</span>
+</div>
 
 <div class="grid">
   <a class="tile" href="iam.html">
-    <div class="n">01 · Identity</div>
+    <div class="n">09 · Identity</div>
     <div class="h">AWS IAM policy evaluation</div>
     <div class="d">Seven gates decide every API call. Watch a request pass through them — and watch an administrator get denied by an SCP.</div>
     <div class="a">Analogy: an office building with seven checkpoints</div>
   </a>
 
+  <a class="tile" href="rbac-abac.html">
+    <div class="n">10 · Identity</div>
+    <div class="h">RBAC vs ABAC</div>
+    <div class="d">Drag three sliders and watch roles multiply into the hundreds while a single tag-matching policy stays one line.</div>
+    <div class="a">Analogy: fixed keyrings vs a rule at the door</div>
+  </a>
+</div>
+
+<div class="ghead">
+  <span class="gn">11 – 12, 15</span>
+  <h3>Architecture and frameworks</h3>
+  <span class="gd">the reasoning you are hired for</span>
+</div>
+
+<div class="grid">
   <a class="tile" href="zero-trust.html">
-    <div class="n">02 · Architecture</div>
+    <div class="n">11 · Architecture</div>
     <div class="h">Zero Trust vs the perimeter</div>
     <div class="d">The same stolen password, run against both models side by side. One costs you four systems; the other costs you one.</div>
     <div class="a">Analogy: castle-and-moat vs a hotel keycard</div>
   </a>
 
   <a class="tile" href="stride.html">
-    <div class="n">03 · Design</div>
+    <div class="n">12 · Design</div>
     <div class="h">STRIDE threat modelling</div>
     <div class="d">Build a data flow diagram, drop in trust boundaries, then walk each of the six threats onto the element it belongs to.</div>
     <div class="a">Analogy: walking around a new house</div>
   </a>
 
-  <a class="tile" href="tls-inspection.html">
-    <div class="n">04 · Network</div>
-    <div class="h">TLS inspection</div>
-    <div class="d">Two encrypted sessions, plaintext in the middle, and the trust-store decision that makes it invisible. Plus what pinning does to it.</div>
-    <div class="a">Analogy: a mailroom that opens and reseals your post</div>
-  </a>
-
-  <a class="tile" href="rbac-abac.html">
-    <div class="n">05 · Identity</div>
-    <div class="h">RBAC vs ABAC</div>
-    <div class="d">Drag three sliders and watch roles multiply into the hundreds while a single tag-matching policy stays one line.</div>
-    <div class="a">Analogy: fixed keyrings vs a rule at the door</div>
-  </a>
-
-  <a class="tile" href="k8s-admission.html">
-    <div class="n">06 · Platform</div>
-    <div class="h">Kubernetes admission control</div>
-    <div class="d">Follow a pod spec through the API server. Watch webhooks silently rewrite it, then reject a privileged container before it exists.</div>
-    <div class="a">Analogy: a restaurant kitchen and its head chef</div>
-  </a>
-
   <a class="tile" href="sabsa-togaf.html">
-    <div class="n">07 · Frameworks</div>
+    <div class="n">15 · Frameworks</div>
     <div class="h">SABSA and TOGAF</div>
     <div class="d">Six layers meeting the ADM phases in parallel — and what is permanently lost when security first appears at Phase D.</div>
     <div class="a">Analogy: the consultant in the room while plans are drawn</div>
   </a>
+</div>
 
+<div class="ghead">
+  <span class="gn">16</span>
+  <h3>Emerging</h3>
+  <span class="gd">the question that is new enough to be a differentiator</span>
+</div>
+
+<div class="grid">
   <a class="tile" href="mcp-agent-auth.html">
-    <div class="n">08 · Emerging</div>
+    <div class="n">16 · Emerging</div>
     <div class="h">AI agent authorisation</div>
     <div class="d">Sixteen ungoverned integrations become one policy enforcement point — then a prompt injection tries to delete every firewall rule.</div>
     <div class="a">Analogy: an intern with a supervisor, not a master keyring</div>
   </a>
 </div>
 
-<h2>Why these eight</h2>
+<h2>If you are coming from network security</h2>
 <p>
-  They are the concepts that keep appearing in security architect job descriptions and interview loops,
-  and they are the ones most often learned as vocabulary rather than as mechanism. Knowing that Zero
-  Trust means "never trust, always verify" is not the same as being able to phase a rollout. Knowing that
-  IAM has policies is not the same as tracing an <code>AccessDenied</code> through seven evaluation
-  stages.
+  The first eight concepts are deliberately ordered as a path rather than a list, because they build on
+  each other and because network depth is the part of a security architect interview that most candidates
+  cannot go deep on. If that is your background, it is your advantage — the trick is showing it as
+  architecture rather than configuration.
 </p>
-<p>
-  Each page is built to close that gap: see it move, then say it out loud.
-</p>
+
+<ol class="path">
+  <li><a href="firewall-policy.html">Firewall policy</a> — first-match evaluation, and why a correct rule can be inert. Everything else assumes this.</li>
+  <li><a href="segmentation.html">Segmentation</a> — what a zone does and does not contain, and why an overlay is not a control.</li>
+  <li><a href="ips-ids.html">IPS and IDS</a> — inline versus out of band, and the encryption blind spot that reframes the rest of the set.</li>
+  <li><a href="load-balancing.html">Load balancing and TLS termination</a> — the placement decision that determines every L7 control you own.</li>
+  <li><a href="tls-inspection.html">TLS inspection</a> — the mechanism behind that decision, and what breaks when you use it.</li>
+  <li><a href="waf.html">WAF</a> — what layer 7 inspection can do once you have plaintext, and the flaw class it structurally cannot see.</li>
+  <li><a href="ddos.html">DDoS defence</a> — which resource is being exhausted, and why the answer is usually not on your premises.</li>
+  <li><a href="cloud-network.html">Cloud network security</a> — the same seven ideas with no cable, no rule order and no deny action.</li>
+</ol>
 
 <div class="callout info">
   <span class="t">How to actually use this</span>
   <p>
-    Do not read all eight in one sitting. Take one, play the animation, then close the tab and explain the
-    concept to an empty room in your own words — including the failure case. If you cannot, replay it.
+    Do not read all sixteen in one sitting. Take one, play the animation, then close the tab and explain
+    the concept to an empty room in your own words — including the failure case. If you cannot, replay it.
     The animation is the input; the explanation out loud is the thing that makes it stick.
   </p>
+  <p>
+    For the pages covering ground you already work in, invert it: read the interview section first, answer
+    it out loud, and only then watch the animation to see which detail you left out. That is a much harder
+    and more useful exercise than reading something you already know.
+  </p>
 </div>
+
+<h2>Why these sixteen</h2>
+<p>
+  They are the concepts that keep appearing in security architect job descriptions and interview loops,
+  and they are the ones most often learned as vocabulary rather than as mechanism. Knowing that Zero Trust
+  means "never trust, always verify" is not the same as being able to phase a rollout. Knowing that a WAF
+  blocks injection is not the same as knowing why it cannot see broken object-level authorisation. Knowing
+  that security groups filter traffic is not the same as knowing they have no rule order and no deny
+  action at all.
+</p>
+<p>
+  Each page is built to close that gap: see it move, then say it out loud.
+</p>
 
 <h2>Then there is the interview itself</h2>
 <p>
@@ -171,7 +313,7 @@
 
   <a class="tile" href="interview-prep.html">
     <div class="n">Interview prep</div>
-    <div class="h">STAR, and 40 questions</div>
+    <div class="h">STAR, and the question bank</div>
     <div class="d">Why a product loop and a consulting loop test opposite things, how to build a story that survives three follow-ups, and questions across judgement, system design, behavioural and depth.</div>
     <div class="a">Practise these out loud</div>
   </a>

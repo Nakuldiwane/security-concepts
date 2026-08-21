@@ -119,10 +119,133 @@ class Stepper {
   }
 }
 
-/* Highlight the current page in the top nav. */
-document.addEventListener('DOMContentLoaded', () => {
-  const here = location.pathname.split('/').pop() || 'index.html';
-  document.querySelectorAll('.topbar nav a').forEach((a) => {
-    if (a.getAttribute('href') === here) a.classList.add('on');
+/* ------------------------------------------------------------------ */
+/* Site map. This array is the single source of truth for concept      */
+/* order, the numbering shown on each page, the grouped nav panel and  */
+/* the prev/next links — so adding a page means editing one line here  */
+/* rather than touching every file. Network comes first deliberately:  */
+/* it is the spine the later concepts hang off.                        */
+/* ------------------------------------------------------------------ */
+
+const CONCEPTS = [
+  { f: 'firewall-policy.html', s: 'Firewall policy',   t: 'Firewall policy architecture',     g: 'Network' },
+  { f: 'segmentation.html',    s: 'Segmentation',      t: 'Segmentation',                     g: 'Network' },
+  { f: 'ips-ids.html',         s: 'IPS and IDS',       t: 'IPS and IDS',                      g: 'Network' },
+  { f: 'load-balancing.html',  s: 'Load balancing',    t: 'Load balancing and TLS termination', g: 'Network' },
+  { f: 'tls-inspection.html',  s: 'TLS inspection',    t: 'TLS inspection',                   g: 'Network' },
+  { f: 'waf.html',             s: 'WAF',               t: 'Web application firewall',         g: 'Application' },
+  { f: 'ddos.html',            s: 'DDoS defence',      t: 'DDoS defence',                     g: 'Availability' },
+  { f: 'cloud-network.html',   s: 'Cloud network',     t: 'Cloud network security',           g: 'Cloud' },
+  { f: 'iam.html',             s: 'IAM evaluation',    t: 'AWS IAM policy evaluation',        g: 'Identity' },
+  { f: 'rbac-abac.html',       s: 'RBAC vs ABAC',      t: 'RBAC vs ABAC',                     g: 'Identity' },
+  { f: 'zero-trust.html',      s: 'Zero Trust',        t: 'Zero Trust vs the perimeter',      g: 'Architecture' },
+  { f: 'stride.html',          s: 'STRIDE',            t: 'STRIDE threat modelling',          g: 'Design' },
+  { f: 'k8s-admission.html',   s: 'K8s admission',     t: 'Kubernetes admission control',     g: 'Platform' },
+  { f: 'pipeline.html',        s: 'Pipeline security', t: 'Pipeline security and policy-as-code', g: 'DevSecOps' },
+  { f: 'sabsa-togaf.html',     s: 'SABSA and TOGAF',   t: 'SABSA and TOGAF',                  g: 'Frameworks' },
+  { f: 'mcp-agent-auth.html',  s: 'AI agent auth',     t: 'AI agent authorisation',           g: 'Emerging' },
+];
+
+const EXTRAS = [
+  { f: 'market.html', s: 'Market' },
+  { f: 'interview-prep.html', s: 'Interview prep' },
+  { f: 'resources.html', s: 'Resources' },
+];
+
+const num = (i) => String(i + 1).padStart(2, '0');
+const here = () => location.pathname.split('/').pop() || 'index.html';
+
+/* Build the topbar: one grouped panel plus quick links. */
+function renderNav() {
+  const nav = document.querySelector('.topbar nav');
+  if (!nav) return;
+  const cur = here();
+
+  const groups = [];
+  CONCEPTS.forEach((c, i) => {
+    let grp = groups.find((g) => g.name === c.g);
+    if (!grp) groups.push((grp = { name: c.g, items: [] }));
+    grp.items.push({ ...c, i });
   });
+
+  const col = (name, links) =>
+    `<div class="ng"><div class="ngt">${name}</div>${links}</div>`;
+
+  const panel = groups
+    .map((g) =>
+      col(
+        g.name,
+        g.items
+          .map(
+            (c) =>
+              `<a href="${c.f}"${c.f === cur ? ' class="on"' : ''}>` +
+              `<span class="num">${num(c.i)}</span>${c.s}</a>`
+          )
+          .join('')
+      )
+    )
+    .join('') +
+    col(
+      'More',
+      EXTRAS.map(
+        (e) => `<a href="${e.f}"${e.f === cur ? ' class="on"' : ''}>${e.s}</a>`
+      ).join('') + '<a href="index.html">All concepts</a>'
+    );
+
+  nav.innerHTML =
+    `<div class="navmenu">
+       <button class="navbtn" id="navBtn" aria-expanded="false" aria-haspopup="true">
+         Concepts <span class="caret">▾</span>
+       </button>
+       <div class="navpanel" id="navPanel">${panel}</div>
+     </div>` +
+    EXTRAS.map(
+      (e) =>
+        `<a class="flatlink${e.f === cur ? ' on' : ''}" href="${e.f}">${e.s}</a>`
+    ).join('');
+
+  const btn = nav.querySelector('#navBtn');
+  const pan = nav.querySelector('#navPanel');
+  const setOpen = (v) => {
+    pan.classList.toggle('open', v);
+    btn.setAttribute('aria-expanded', String(v));
+  };
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setOpen(!pan.classList.contains('open'));
+  });
+  document.addEventListener('click', (e) => {
+    if (!pan.contains(e.target) && e.target !== btn) setOpen(false);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') setOpen(false);
+  });
+}
+
+/* Fill in "Concept 03 · Network" and the prev/next footer from the map. */
+function renderChrome() {
+  const i = CONCEPTS.findIndex((c) => c.f === here());
+  if (i < 0) return;
+  const c = CONCEPTS[i];
+
+  const eyebrow = document.querySelector('[data-eyebrow]');
+  if (eyebrow) eyebrow.textContent = `Concept ${num(i)} · ${c.g}`;
+
+  const pn = document.querySelector('[data-prevnext]');
+  if (pn) {
+    const prev = CONCEPTS[i - 1];
+    const next = CONCEPTS[i + 1];
+    pn.innerHTML =
+      (prev
+        ? `<a href="${prev.f}">← ${prev.t}</a>`
+        : `<a href="index.html">← All concepts</a>`) +
+      (next
+        ? `<a href="${next.f}">Next: ${next.t} →</a>`
+        : `<a href="index.html">All concepts →</a>`);
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  renderNav();
+  renderChrome();
 });

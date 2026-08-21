@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Courses & videos for security architects — mapped to a syllabus</title>
-<meta name="description" content="A curated set of Udemy courses, YouTube series and free reading for security architecture, mapped week by week onto a security architect syllabus: architecture design, IAM, Zero Trust and interview preparation.">
+<meta name="description" content="A curated set of Udemy courses, YouTube series and free reading for security architecture, mapped week by week onto a security architect syllabus: architecture design, IAM, Zero Trust, DevSecOps and policy-as-code, and interview preparation.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="assets/style.css">
 <style>
@@ -31,19 +31,7 @@
 <div class="topbar"><div class="topbar-in">
   <a class="brand" href="index.html">Security Concepts</a>
   <div class="spacer"></div>
-  <nav>
-    <a href="iam.html">IAM</a>
-    <a href="zero-trust.html">Zero Trust</a>
-    <a href="stride.html">STRIDE</a>
-    <a href="tls-inspection.html">TLS</a>
-    <a href="rbac-abac.html">RBAC/ABAC</a>
-    <a href="k8s-admission.html">K8s</a>
-    <a href="sabsa-togaf.html">SABSA</a>
-    <a href="mcp-agent-auth.html">AI agents</a>
-    <a href="market.html">Market</a>
-    <a href="interview-prep.html">Interview prep</a>
-    <a href="resources.html">Resources</a>
-  </nav>
+  <nav></nav>
 </div></div>
 
 <div class="wrap">
@@ -79,8 +67,12 @@
 <h2>Where a syllabus usually leaves you short</h2>
 
 <p>
-  Most security architect curricula are strong on identity, network security and governance, and thin
-  in four places that keep coming up in interviews:
+  Most security architect curricula are strong on identity and governance, and thin in five places that
+  keep coming up in interviews. Network security is a special case: syllabuses cover it, but at the level
+  of what each control <em>is</em> rather than where it sits, what it costs and how it fails — which is
+  the level an interview actually probes. If that is your background, the fix is primary
+  documentation rather than another course, which is why the network group above is almost entirely
+  official docs and RFCs.
 </p>
 
 <table>
@@ -95,6 +87,11 @@
       <td><strong>Kubernetes security</strong></td>
       <td>Admission control and workload identity come up in almost every product-company design round.</td>
       <td>Self-source. Start with <a href="k8s-admission.html">admission control</a>.</td>
+    </tr>
+    <tr>
+      <td><strong>DevSecOps and policy-as-code</strong></td>
+      <td>The fourth most common requirement across security architect descriptions, and rarely taught as architecture — most material treats it as a tooling exercise.</td>
+      <td>The free official docs in the group above, plus <a href="pipeline.html">pipeline security</a>.</td>
     </tr>
     <tr>
       <td><strong>CSPM / CNAPP tooling</strong></td>
@@ -131,7 +128,9 @@ const GROUPS = [
   { g: "Enterprise identity & access control", w: "Week 2",
     s: "The heaviest week, and the highest return — identity appears in roughly three quarters of security architect job descriptions." },
   { g: "Infrastructure, network & Zero Trust", w: "Week 3",
-    s: "Zero Trust as an architecture rather than a product, plus micro-segmentation and east-west traffic." },
+    s: "Zero Trust as an architecture rather than a product, plus micro-segmentation and east-west traffic — and then the depth that job descriptions assume you already have: firewall processing order, IPS placement, WAF tuning, DDoS resource exhaustion and cloud network design. Note how much of this is official documentation rather than video. For your own domain, primary sources beat courses." },
+  { g: "DevSecOps, policy-as-code & supply chain", w: "Week 3–4",
+    s: "The fourth most requested theme in security architect job descriptions, and the one a syllabus is least likely to cover. Almost everything worth reading here is free and official — this is a topic where vendor documentation genuinely beats video courses." },
   { g: "Interview preparation", w: "Week 4",
     s: "Question banks and company-specific guides. Use these as mock prompts, not as reading." },
 ];
@@ -171,20 +170,79 @@ const RESOURCES = [
   { g: 2, kind: "YouTube", title: "Anubhav Swami — cloud, zero-trust fabric and AI security deep dives",
     cost: "Free", url: "https://anubhavswami.com/",
     why: "A Cisco principal architect with 23 years in the field. Covers micro-segmentation, eBPF, service mesh and encrypted east-west traffic, plus MCP and agentic AI security — a rare combination of deep network and current AI material." },
+  { g: 2, kind: "Reading", title: "PAN-OS policy and packet processing (official admin guide)",
+    cost: "Free", url: "https://docs.paloaltonetworks.com/pan-os/11-1/pan-os-admin/policy",
+    why: "The authoritative source for the processing order, App-ID behaviour and security profiles. The two facts worth memorising: policy matches on pre-NAT addresses with post-NAT zones, and profiles only run on allow rules — so an allow rule with no profile group is traffic permitted and never inspected." },
+  { g: 2, kind: "Reading", title: "OWASP Core Rule Set — anomaly scoring and paranoia levels",
+    cost: "Free", url: "https://coreruleset.org/docs/concepts/anomaly_scoring/",
+    why: "Modern rule sets do not block on a single match; they accumulate severity scores and block at a threshold. Knowing this changes how you talk about tuning — you discuss scores and scoped exclusions rather than switching rules off, which is the difference between having deployed a WAF and having read about one." },
+  { g: 2, kind: "Reading", title: "OWASP API Security Top 10",
+    cost: "Free", url: "https://owasp.org/www-project-api-security/",
+    why: "Read this specifically to be able to say what a WAF <em>cannot</em> do. The top entries are broken object-level and broken function-level authorisation — perfectly well-formed requests that no rule set can detect, because ownership is not a property of the request." },
+  { g: 2, kind: "Reading", title: "Suricata documentation — rules, reassembly and evasion",
+    cost: "Free", url: "https://docs.suricata.io/en/latest/",
+    why: "The engine behind most managed cloud IPS offerings, so this doubles as cloud-firewall reading. The stream reassembly and normalisation sections explain why every classic IPS evasion works by making the sensor and the target disagree about the byte stream." },
+  { g: 2, kind: "Reading", title: "RFC 4987 — TCP SYN flooding attacks and common mitigations",
+    cost: "Free", url: "https://datatracker.ietf.org/doc/html/rfc4987",
+    why: "Short, and the clearest explanation of why SYN cookies work: stop storing state, encode it in the sequence number, reconstruct on the final ACK. Being able to explain the mechanism rather than name the feature is what the follow-up question is testing." },
+  { g: 2, kind: "Reading", title: "AWS — DDoS resiliency best practices whitepaper",
+    cost: "Free", url: "https://docs.aws.amazon.com/whitepapers/latest/aws-best-practices-ddos-resiliency/welcome.html",
+    why: "Organises defence by which resource is being exhausted, which is exactly the framing that makes this topic answerable. Also the clearest statement of why volumetric mitigation must be upstream: if the attack exceeds your circuit, everything you own is behind the congestion." },
+  { g: 2, kind: "Reading", title: "AWS — building a scalable and secure multi-VPC network",
+    cost: "Free", url: "https://docs.aws.amazon.com/whitepapers/latest/building-scalable-secure-multi-vpc-network-infrastructure/welcome.html",
+    why: "The reference for centralised inspection, transit gateway route-table design and egress patterns. The single most useful takeaway for an interview: a transit gateway with one default route table is a flat network with extra steps, and route tables per security domain are the fix." },
+  { g: 2, kind: "Reading", title: "AWS docs — security groups and network ACLs",
+    cost: "Free", url: "https://docs.aws.amazon.com/vpc/latest/userguide/vpc-security-groups.html",
+    why: "Read both pages together and note the three habits that stop working: security groups have no rule order, no deny action, and NACLs are stateless so you must permit ephemeral return ports yourself. That last one is the most common cause of a connection that establishes and then hangs." },
+  { g: 2, kind: "Reading", title: "AWS PrivateLink and VPC endpoint policies",
+    cost: "Free", url: "https://docs.aws.amazon.com/vpc/latest/privatelink/what-is-privatelink.html",
+    why: "Egress is the cloud control most estates are missing, and endpoint policies are how you actually close it. An endpoint keeps service traffic off the internet; the <em>policy</em> is what stops a compromised workload writing to a bucket in someone else's account." },
   { g: 2, kind: "Reading", title: "Cloud architecture threat modelling — AWS and Azure STRIDE guide",
     cost: "Free", url: "https://www.decryptiondigest.com/blog/cloud-architecture-threat-modeling-aws-azure-guide",
     why: "Shows why a cloud data-flow diagram has to include IAM trust policies and the instance metadata endpoint, then uses ATT&CK for Cloud as a completeness check. Good companion to a threat-surface exercise." },
 
-  { g: 3, kind: "Reading", title: "Product Security Architect Interview Pack 2026 — 18 questions",
+  { g: 3, kind: "Reading", title: "OWASP Top 10 CI/CD Security Risks",
+    cost: "Free", url: "https://owasp.org/www-project-top-10-ci-cd-security-risks/",
+    why: "The highest-value item in this group. It gives you named categories — insufficient flow control, poisoned pipeline execution, dependency chain abuse, inadequate identity management — which is exactly the vocabulary a panel listens for when they ask you to threat model a pipeline. Read it once, then name which of the ten your current employer is most exposed to." },
+  { g: 3, kind: "Reading", title: "SLSA — supply chain levels for software artefacts",
+    cost: "Free", url: "https://slsa.dev/",
+    why: "The authoritative source, and short enough to read properly rather than skim. The takeaway that matters is conceptual, not the level numbers: SLSA grades the build system, not the artefact. Stating that cleanly separates you from candidates who use SBOM, signature and provenance interchangeably." },
+  { g: 3, kind: "Reading", title: "Sigstore and cosign documentation",
+    cost: "Free", url: "https://docs.sigstore.dev/",
+    why: "Signing is the hinge that makes every advisory CI check enforceable — a signature only the pipeline can produce turns one mandatory admission check into proof the whole pipeline ran. Read the keyless signing section in particular; it is how you answer the follow-up about not having a long-lived signing key to steal." },
+  { g: 3, kind: "Reading", title: "Open Policy Agent documentation — Rego",
+    cost: "Free", url: "https://www.openpolicyagent.org/docs/latest/",
+    why: "Rego is the language most policy-as-code questions quietly assume. You do not need fluency, but you should be able to read a policy aloud and say what it denies. Skip the application-authorisation tutorials at first and go straight to the Kubernetes and Terraform sections." },
+  { g: 3, kind: "Hands-on", title: "The Rego Playground",
+    cost: "Free", url: "https://play.openpolicyagent.org/",
+    why: "Write a policy in the browser, feed it JSON, see the verdict — nothing to install. Ten minutes here beats an hour of reading, because Rego's logic-programming style is the part that surprises people. Try writing 'deny any storage bucket without encryption' from memory and see how far you get." },
+  { g: 3, kind: "Hands-on", title: "Kyverno policy library",
+    cost: "Free", url: "https://kyverno.io/policies/",
+    why: "Several hundred production-grade policies, all readable as plain YAML. Its real value is as a catalogue of what organisations actually enforce — browse it and you will recognise half the answers to 'what would you block at admission?' Much faster than inventing policies from scratch." },
+  { g: 3, kind: "Hands-on", title: "Checkov — IaC scanning",
+    cost: "Free", url: "https://www.checkov.io/",
+    why: "Point it at Terraform you have actually written and you will have findings within seconds. Do it on a real repository rather than a sample: watching your own infrastructure fail a policy is what turns 'IaC scanning' from a line on a CV into something you can discuss concretely." },
+  { g: 3, kind: "Reading", title: "GitHub — hardening deployments with OpenID Connect",
+    cost: "Free", url: "https://docs.github.com/en/actions/security-for-github-actions/security-hardening-your-deployments/about-security-hardening-with-openid-connect",
+    why: "Short, specific, and the answer to a question that comes up constantly: how does a pipeline authenticate to the cloud without a long-lived key? Short-lived tokens exchanged via OIDC. Directly relevant to the 'what happens when the pipeline itself is compromised' follow-up." },
+  { g: 3, kind: "Reading", title: "NIST Secure Software Development Framework (SP 800-218)",
+    cost: "Free", url: "https://csrc.nist.gov/Projects/ssdf",
+    why: "Skim this specifically if you are interviewing at a bank or anywhere regulated, where panels want a named framework rather than a toolchain. It gives you the governance vocabulary that sits above the tooling — useful when the question is about a secure development programme rather than a pipeline." },
+  { g: 3, kind: "Udemy", title: "DevSecOps & DevOps with Jenkins, Kubernetes, Terraform & AWS",
+    cost: "Paid · often discounted",
+    url: "https://www.udemy.com/course/devsecops-with-terraform-kubernetes-jenkins-aws/",
+    why: "The only paid item in this group, and worth it only if you want to have built a pipeline end to end rather than described one. Covers SAST, SCA and DAST integration on real infrastructure. If you have already wired scanning into CI at work, skip it and spend the time on the free policy-as-code material above." },
+
+  { g: 4, kind: "Reading", title: "Product Security Architect Interview Pack 2026 — 18 questions",
     cost: "Free", url: "https://www.product-security.expert/14-interview-labs/product-security-architect-interview-pack-2026.html",
     why: "The best match for a product-company panel. Questions like \"what makes a threat model useful rather than decorative\" and \"how do you talk about trade-offs without sounding indecisive\" are exactly the judgement tests these loops run." },
-  { g: 3, kind: "Reading", title: "Security Architect scenario questions — 22 full scenarios",
+  { g: 4, kind: "Reading", title: "Security Architect scenario questions — 22 full scenarios",
     cost: "Free", url: "https://github.com/jassics/security-interview-questions/blob/main/Security_Architect_Scenario_Questions.md",
     why: "Long-form scenarios including rolling out a threat-modelling practice, running an architecture review board, build-versus-buy for secrets management, and SaaS multi-tenancy isolation. Best used as timed mock prompts." },
-  { g: 3, kind: "Reading", title: "Zscaler interview guide 2026",
+  { g: 4, kind: "Reading", title: "Zscaler interview guide 2026",
     cost: "Free", url: "https://www.techinterview.org/companies/zscaler-interview-guide/",
     why: "Worth reading before you apply anywhere in the SASE or proxy space. The system-design round tends to be a globally distributed proxy or TLS-inspection pipeline — latency budgets, connection reuse, failover." },
-  { g: 3, kind: "Reading", title: "Palo Alto Networks interview guide 2026",
+  { g: 4, kind: "Reading", title: "Palo Alto Networks interview guide 2026",
     cost: "Free", url: "https://www.techinterview.org/companies/palo-alto-networks-interview-guide/",
     why: "Useful even if you are not applying there. Its system-design round — telemetry ingestion at scale, multi-tenant isolation, false positives reaching analysts — is the template most security product companies now follow." },
 ];

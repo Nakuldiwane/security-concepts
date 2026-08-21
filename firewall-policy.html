@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Firewall policy architecture — Security Concepts</title>
+<meta name="description" content="Walk a session through the seven stages of firewall processing: zone assignment, session lookup, destination NAT, route lookup, policy match, content inspection and egress — plus App-ID app shift and shadowed rules.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<style>
+  .pipe-row { display: flex; gap: 5px; margin-bottom: 16px; }
+  .pstage {
+    flex: 1; min-width: 0;
+    border: 1px solid var(--line); border-radius: 9px;
+    background: var(--bg-raise); padding: 9px 5px; text-align: center;
+    transition: all .3s var(--ease);
+  }
+  .pstage .pn { font-size: .6rem; color: var(--text-3); font-weight: 600; }
+  .pstage .pl { font-size: .66rem; color: var(--text-2); font-weight: 560; margin-top: 3px; line-height: 1.3; }
+  .pstage.on { border-color: var(--accent); background: #16233c; transform: translateY(-3px); box-shadow: 0 0 0 3px rgba(110,168,254,.12); }
+  .pstage.pass { border-color: var(--ok); background: rgba(74,222,128,.07); }
+  .pstage.pass .pl { color: var(--ok); }
+  .pstage.warn { border-color: var(--warn); background: rgba(251,191,36,.09); }
+  .pstage.warn .pl { color: var(--warn); }
+  .pstage.block { border-color: var(--bad); background: rgba(248,113,113,.1); }
+  .pstage.block .pl { color: var(--bad); }
+  .pstage.skip { opacity: .26; }
+
+  /* Rulebase — first match wins, so the visual has to make order obvious. */
+  .rb { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: .7rem; margin: 0; }
+  .rb th {
+    text-align: left; padding: 6px 8px; color: var(--text-3);
+    font: 700 .6rem var(--sans); letter-spacing: .07em; text-transform: uppercase;
+    border-bottom: 1px solid var(--line);
+  }
+  .rb td { padding: 6px 8px; border-bottom: 1px solid var(--line-soft); color: var(--text-2); }
+  .rb tr { transition: all .25s var(--ease); }
+  .rb tr.hit  { background: rgba(110,168,254,.14); }
+  .rb tr.hit td { color: var(--text); }
+  .rb tr.allow { background: rgba(74,222,128,.12); }
+  .rb tr.deny  { background: rgba(248,113,113,.13); }
+  .rb tr.dead  { opacity: .3; }
+  .rb tr.dead td:first-child::after { content: " ⚠"; color: var(--warn); }
+  .rb .act-allow { color: var(--ok); }
+  .rb .act-deny  { color: var(--bad); }
+  .rb .n { color: var(--text-3); }
+
+  .sessbox {
+    font-family: var(--mono); font-size: .72rem; color: var(--text-2);
+    border: 1px dashed var(--line); border-radius: 8px;
+    padding: 8px 10px; margin-bottom: 12px; line-height: 1.7;
+  }
+  .sessbox b { color: var(--accent); font-weight: 600; }
+  .sessbox .chg { color: var(--warn); }
+
+  @media (max-width: 700px) {
+    .pipe-row { flex-wrap: wrap; } .pstage { flex: 1 1 30%; }
+    .rb { display: block; overflow-x: auto; }
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar"><div class="topbar-in">
+  <a class="brand" href="index.html">← Security Concepts</a>
+  <div class="spacer"></div>
+  <nav></nav>
+</div></div>
+
+<div class="wrap">
+
+<header class="page">
+  <div class="eyebrow" data-eyebrow></div>
+  <h1>Firewall policy architecture</h1>
+  <p class="lede">
+    Almost everyone can write a firewall rule. Far fewer can say what order the box evaluates things in,
+    which address the policy actually matched on, or why the deny rule they wrote three months ago has
+    never once been hit. That gap is the whole difference between configuring a firewall and architecting
+    a rulebase.
+  </p>
+</header>
+
+<div class="analogy">
+  <span class="tag">The analogy</span>
+  <p>
+    A <strong>bouncer holding a numbered list of instructions</strong>. He reads from line one downwards
+    and <strong>stops at the first line that matches</strong> the person in front of him. He does not read
+    the rest of the list, and he does not look for the best-fitting instruction — only the first one.
+  </p>
+  <p>
+    So if line 4 says <em>"anyone from Accounts, let them through"</em> and line 20 says
+    <em>"nobody goes into the server room"</em>, then an Accounts employee walks straight into the server
+    room. Line 20 is not wrong. It is simply <strong>never reached</strong>. That is a shadowed rule, and
+    it is the single most common real fault in a production rulebase.
+  </p>
+  <p>
+    Two more details make the analogy accurate. The bouncer decides which <em>door</em> you are heading
+    for before he checks his list — so a change of destination changes which instructions apply. And once
+    he has let you in, a separate person may still <strong>search your bag</strong>. That search only
+    happens to people who were let in; nobody searches the bag of someone turned away at the door.
+  </p>
+</div>
+
+<div class="stage-wrap">
+  <div class="scenarios" id="scenarios">
+    <button class="sc on" data-s="0">A normal session, end to end</button>
+    <button class="sc" data-s="1">Port 443 is not "web"</button>
+    <button class="sc" data-s="2">The shadowed rule</button>
+  </div>
+
+  <div class="stage">
+    <div class="pipe-row" id="pipe">
+      <div class="pstage"><div class="pn">1</div><div class="pl">Ingress<br>+ zone</div></div>
+      <div class="pstage"><div class="pn">2</div><div class="pl">Session<br>lookup</div></div>
+      <div class="pstage"><div class="pn">3</div><div class="pl">Dest<br>NAT</div></div>
+      <div class="pstage"><div class="pn">4</div><div class="pl">Route<br>+ egress zone</div></div>
+      <div class="pstage"><div class="pn">5</div><div class="pl">Policy<br>match</div></div>
+      <div class="pstage"><div class="pn">6</div><div class="pl">Content<br>inspection</div></div>
+      <div class="pstage"><div class="pn">7</div><div class="pl">Src NAT<br>+ egress</div></div>
+    </div>
+
+    <div class="sessbox" id="sess"></div>
+
+    <table class="rb" id="rb">
+      <thead><tr><th>#</th><th>Source zone</th><th>Dest zone</th><th>Application</th><th>Service</th><th>Action</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <div class="controls">
+    <button class="btn primary" id="bPlay">Play</button>
+    <button class="btn" id="bPrev">Back</button>
+    <button class="btn" id="bNext">Step</button>
+    <button class="btn" id="bReset">Reset</button>
+    <div class="dots" id="dots"></div>
+  </div>
+
+  <div class="caption">
+    <div class="step-title" id="stepTitle">Ready</div>
+    <div class="step-body" id="stepBody"></div>
+  </div>
+</div>
+
+<h2>What is actually happening</h2>
+
+<p>
+  The order below is PAN-OS, but every stateful firewall does something structurally similar. Knowing the
+  order matters because three of the most common troubleshooting mistakes are really order mistakes.
+</p>
+
+<table>
+  <thead><tr><th>Stage</th><th>What happens</th><th>Why the order matters</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>1 · Ingress and zone</td>
+      <td>The packet arrives on an interface, which belongs to exactly one zone. Source zone is now fixed.</td>
+      <td>Zones are interface properties, not address properties. An address does not have a zone.</td>
+    </tr>
+    <tr>
+      <td>2 · Session lookup</td>
+      <td>Does this packet belong to an existing session? If yes, it takes the fast path and skips policy entirely.</td>
+      <td>This is why a policy change does not affect sessions already established. You must clear them.</td>
+    </tr>
+    <tr>
+      <td>3 · Destination NAT</td>
+      <td>Destination NAT is <em>evaluated</em> here, before policy.</td>
+      <td>The real destination is now known, which is what lets the next stage pick the correct egress zone.</td>
+    </tr>
+    <tr>
+      <td>4 · Route lookup and egress zone</td>
+      <td>A route lookup on the post-NAT destination determines the egress interface, and therefore the destination zone.</td>
+      <td>Destination zone is derived from routing. Get the route wrong and your policy will not match, no matter how the rule is written.</td>
+    </tr>
+    <tr>
+      <td>5 · Security policy</td>
+      <td>Rules are read top to bottom. First match wins, and evaluation stops there.</td>
+      <td>Order is part of the logic, not a cosmetic property. See shadowing below.</td>
+    </tr>
+    <tr>
+      <td>6 · Content inspection</td>
+      <td>Security profiles run: App-ID, antivirus, anti-spyware, vulnerability, URL filtering, file blocking, DNS security.</td>
+      <td><strong>Only on allowed traffic.</strong> A deny action inspects nothing.</td>
+    </tr>
+    <tr>
+      <td>7 · Source NAT and egress</td>
+      <td>Source NAT is applied and the packet leaves.</td>
+      <td>Source NAT applies at egress, which is why it does not affect policy matching.</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout info">
+  <span class="t">The NAT question that separates candidates</span>
+  <p>
+    In PAN-OS, security policy is evaluated against the <strong>pre-NAT IP addresses</strong> but the
+    <strong>post-NAT zones</strong>. People remember one half and get caught by the other.
+  </p>
+  <p>
+    So for inbound traffic to a server that is destination-NATted from a public address to a private one,
+    your rule is written with the destination zone of the <em>internal</em> server, but the destination
+    address of the <em>public</em> IP. Written the intuitive way — internal zone, internal address — the
+    rule silently never matches. This is one of the most common real-world misconfigurations and a
+    standard interview probe for anyone claiming PAN-OS depth.
+  </p>
+</div>
+
+<h3>App-ID and the app shift</h3>
+<p>
+  A port-based firewall answers "what port is this?" An application-aware firewall answers "what is this
+  actually?" — and those are different questions, because port 443 is now a transport for almost
+  everything, legitimate and otherwise.
+</p>
+<p>
+  The mechanism is worth understanding precisely, because it is not a single lookup. When a session
+  starts, the firewall does not yet know the application, so it matches policy on port and provisionally
+  identifies the traffic. As bytes arrive, App-ID refines its answer — often two or three times — and
+  each time the identity changes, <strong>policy is re-evaluated against the new application</strong>.
+  That is the app shift. A session can therefore be allowed at first and dropped a few packets later,
+  which is exactly what you want, and also exactly why logs sometimes show a session that was permitted
+  and then closed.
+</p>
+
+<div class="callout warn">
+  <span class="t">Two consequences architects are expected to know</span>
+  <p>
+    <strong>You cannot identify an application from the first packet.</strong> Any design that depends on
+    knowing the application before the flow starts — for routing, for QoS, for a policy decision at
+    connection time — is unsound. Some identification requires several exchanges.
+  </p>
+  <p>
+    <strong>Application and port should both be specified.</strong> Setting the application to
+    <code>web-browsing</code> with the service left as <code>any</code> permits that application on every
+    port. Setting the service to <code>application-default</code> constrains it to the ports the
+    application is supposed to use, which is what closes the tunnelling hole rather than merely renaming
+    it.
+  </p>
+</div>
+
+<h3>First match wins, and what that does to a rulebase over five years</h3>
+<p>
+  Because evaluation stops at the first match, a rule can be perfectly correct and completely inert. A
+  rulebase that has been edited by twenty people over five years accumulates these, and they are
+  dangerous in both directions: a <em>deny</em> that never fires means a control you believe you have and
+  do not, and an <em>allow</em> that never fires means a permission you cannot safely clean up because
+  nobody is sure what it was for.
+</p>
+
+<table>
+  <thead><tr><th>Fault</th><th>What it looks like</th><th>How you find it</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Shadowed rule</strong></td><td>A broader rule above it matches everything the narrower rule would have.</td><td>Rule-shadowing report, or a hit count of zero on a rule that should be busy.</td></tr>
+    <tr><td><strong>Unused rule</strong></td><td>Zero hits since the counter was last reset.</td><td>Hit counters plus rule-creation timestamps. Zero hits on a rule from 2019 is a conversation.</td></tr>
+    <tr><td><strong>Overly permissive rule</strong></td><td><code>any / any / any / allow</code>, usually created "temporarily".</td><td>Compare the rule to the applications actually logged against it, then rewrite to what is really used.</td></tr>
+    <tr><td><strong>Allow with no profile</strong></td><td>Traffic is permitted and never inspected.</td><td>Audit for allow rules with no security profile group attached. This is the quiet one.</td></tr>
+    <tr><td><strong>Duplicate or contradictory</strong></td><td>Two rules for the same intent, one of them stale.</td><td>Address-object and service-object reuse analysis.</td></tr>
+  </tbody>
+</table>
+
+<div class="callout bad">
+  <span class="t">Allow with no profile is worse than it sounds</span>
+  <p>
+    Content inspection only runs on traffic that a rule <em>allowed</em>. So a permissive allow rule with
+    no security profile group is not merely a wide door — it is a wide door with the scanner switched off.
+    Every threat signature, URL category and file-blocking policy you have licensed does nothing for that
+    traffic.
+  </p>
+  <p>
+    When you inherit a rulebase, this is the first thing worth auditing, because it is invisible in a
+    normal rule review: the rule looks like a legitimate business permission and the security posture
+    report says the firewall has threat prevention enabled.
+  </p>
+</div>
+
+<h3>Designing a rulebase rather than accumulating one</h3>
+<p>
+  The architect's contribution is structure that survives other people editing it. A defensible template,
+  top to bottom:
+</p>
+<table>
+  <thead><tr><th>Band</th><th>Contents</th><th>Why it sits here</th></tr></thead>
+  <tbody>
+    <tr><td>1 · Explicit global denies</td><td>Known-bad geographies, threat-intel feeds, deny-listed applications.</td><td>Nothing below should be able to override a hard prohibition.</td></tr>
+    <tr><td>2 · Infrastructure and management</td><td>Monitoring, backup, NTP, DNS, authentication, the firewall's own management plane.</td><td>Narrow, stable, and you do not want an outage caused by a rule further down.</td></tr>
+    <tr><td>3 · Specific application permissions</td><td>The real business rules, grouped per application or per environment.</td><td>The bulk of the rulebase. Most churn happens here.</td></tr>
+    <tr><td>4 · Broad or legacy permissions</td><td>The wide rules you have not finished decomposing yet.</td><td>Below the specific ones so they cannot shadow them. Each should have an owner and an expiry.</td></tr>
+    <tr><td>5 · Explicit interzone deny with logging</td><td>Deny any/any, logged.</td><td>The implicit default deny does not log. Without this you are blind to what you are dropping.</td></tr>
+  </tbody>
+</table>
+
+<div class="callout ok">
+  <span class="t">The last row is the one people leave out</span>
+  <p>
+    Most firewalls have an implicit final deny that does <strong>not</strong> generate logs. If you never
+    add an explicit logged deny at the bottom, then every legitimate connection your rulebase is
+    accidentally breaking is invisible — you only learn about it when a user complains. Adding that rule
+    converts a stream of support tickets into a queryable log, and it is close to free.
+  </p>
+</div>
+
+<h3>Zones, and why zone design outlives rule design</h3>
+<p>
+  Rules change weekly; zones change almost never, because changing a zone means re-cabling or
+  re-addressing something. So zone design is the decision with the longest shadow, and it is worth
+  spending real time on.
+</p>
+<p>
+  Two principles carry most of the value. First, <strong>a zone should represent a trust level, not a
+  location</strong> — "DMZ" and "PCI" are zones, "second floor" is not. Second, <strong>traffic within a
+  zone is not inspected by default</strong>: intrazone traffic is typically allowed implicitly, so
+  putting two systems in the same zone is a decision that they may talk freely. That is the mechanism
+  behind most lateral movement inside a "firewalled" network, and it is the bridge from this page to
+  <a href="segmentation.html">segmentation</a>.
+</p>
+
+<h3>The same idea across vendors and in the cloud</h3>
+<table>
+  <thead><tr><th></th><th>Match order</th><th>Application awareness</th><th>Default within a group</th></tr></thead>
+  <tbody>
+    <tr><td><strong>PAN-OS</strong></td><td>Top-down, first match wins</td><td>App-ID, with app shift and re-evaluation</td><td>Intrazone allow, interzone deny</td></tr>
+    <tr><td><strong>Cisco ASA</strong></td><td>Top-down per interface ACL, first match wins</td><td>Limited without Firepower; largely port and protocol</td><td>Implicit deny at the end of each ACL</td></tr>
+    <tr><td><strong>Fortinet FortiGate</strong></td><td>Top-down, first match wins</td><td>Application control as a profile on the policy</td><td>Implicit deny</td></tr>
+    <tr><td><strong>AWS security group</strong></td><td><strong>No order</strong> — all rules are allow-only and evaluated together</td><td>None; ports and CIDRs only</td><td>Stateful, deny by default, no deny rules possible</td></tr>
+    <tr><td><strong>AWS network ACL</strong></td><td>Numbered, lowest number first</td><td>None</td><td>Stateless — you must permit the return traffic explicitly</td></tr>
+  </tbody>
+</table>
+<p>
+  The last two rows are the ones that catch experienced firewall engineers moving to cloud. A security
+  group has no rule order and no deny action at all, so every habit built around "put the deny above the
+  allow" stops applying. That translation is covered in
+  <a href="cloud-network.html">cloud network security</a>.
+</p>
+
+<h2>The interview angle</h2>
+
+<div class="callout ok">
+  <span class="t">"You have inherited a firewall with 1,400 rules. Where do you start?"</span>
+  <p>
+    "Not with the rules — with the traffic. I would turn on an explicit logged deny at the bottom first,
+    because until I can see what is being dropped I am editing blind. Then I would pull hit counters and
+    rule ages to find the inert rules, and separately audit for allow rules with no security profile
+    group, because those are permissions with inspection silently switched off and they do not show up in
+    a normal review."
+  </p>
+  <p>
+    "Then I would restructure rather than delete: global denies at the top, infrastructure next, specific
+    application permissions in the middle, and the broad legacy rules pushed to the bottom where they
+    cannot shadow anything, each with a named owner and a review date. I would decompose the wide rules
+    by comparing them to the applications actually logged against them, and I would clear sessions when I
+    tighten a rule, because established sessions take the fast path and will not re-evaluate policy."
+  </p>
+</div>
+
+<div class="callout info">
+  <span class="t">Likely follow-ups</span>
+  <p>
+    <em>"Your inbound rule to a NATted server does not match. Why?"</em> — Pre-NAT address, post-NAT
+    zone. The rule needs the public destination address with the internal destination zone.
+  </p>
+  <p>
+    <em>"Can you block an application on the first packet?"</em> — No. Identification may take several
+    exchanges, so any design assuming first-packet application knowledge is unsound.
+  </p>
+  <p>
+    <em>"You set the application correctly but the tunnelling still works. Why?"</em> — Service left as
+    <code>any</code>. Use <code>application-default</code> so the application is only permitted on its
+    expected ports.
+  </p>
+  <p>
+    <em>"Two servers in the same zone — what stops them talking?"</em> — Nothing, by default. That is a
+    segmentation decision, not a rule decision.
+  </p>
+</div>
+
+<div class="prevnext" data-prevnext></div>
+
+<footer class="site">
+  Part of a security architecture study set. Processing order described here follows PAN-OS; verify
+  specifics against your platform's current documentation.
+</footer>
+
+</div>
+
+<script src="assets/app.js"></script>
+<script>
+const stages = [...document.querySelectorAll('#pipe .pstage')];
+const rbBody = document.querySelector('#rb tbody');
+const sessEl = document.getElementById('sess');
+
+function st(i, c) { if (stages[i]) stages[i].className = 'pstage ' + c; }
+function pass(upto) { for (let k = 0; k < upto; k++) st(k, 'pass'); }
+function skipFrom(i) { for (let k = i; k < stages.length; k++) st(k, 'skip'); }
+
+/* Each scenario has its own rulebase, because the rulebase IS the lesson. */
+const RB_NORMAL = [
+  ['10', 'any', 'any', 'known-threat-feed', 'any', 'deny'],
+  ['20', 'trust', 'infra', 'dns, ntp, ldap', 'app-default', 'allow'],
+  ['30', 'untrust', 'dmz', 'web-browsing, ssl', 'app-default', 'allow'],
+  ['40', 'trust', 'dmz', 'mysql', 'app-default', 'allow'],
+  ['90', 'any', 'any', 'any', 'any', 'deny'],
+];
+
+const RB_APPSHIFT = [
+  ['10', 'any', 'any', 'known-threat-feed', 'any', 'deny'],
+  ['20', 'trust', 'untrust', 'web-browsing, ssl', 'any', 'allow'],
+  ['30', 'trust', 'untrust', 'ssh-tunnel', 'any', 'deny'],
+  ['90', 'any', 'any', 'any', 'any', 'deny'],
+];
+
+const RB_SHADOW = [
+  ['10', 'any', 'any', 'known-threat-feed', 'any', 'deny'],
+  ['20', 'trust', 'any', 'any', 'any', 'allow'],
+  ['30', 'trust', 'pci', 'any', 'any', 'deny'],
+  ['40', 'trust', 'pci', 'oracle', 'app-default', 'allow'],
+  ['90', 'any', 'any', 'any', 'any', 'deny'],
+];
+
+function drawRB(rows) {
+  rbBody.innerHTML = rows.map((r) => {
+    const act = r[5] === 'allow'
+      ? '<span class="act-allow">allow</span>'
+      : '<span class="act-deny">deny</span>';
+    return `<tr><td class="n">${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td>` +
+           `<td>${r[3]}</td><td>${r[4]}</td><td>${act}</td></tr>`;
+  }).join('');
+}
+
+function mark(idx, cls) {
+  const tr = rbBody.children[idx];
+  if (tr) tr.classList.add(cls);
+}
+function clearMarks() {
+  [...rbBody.children].forEach((tr) => (tr.className = ''));
+}
+
+function sess(html) { sessEl.innerHTML = html; }
+
+let SC = 0;
+const RBS = [RB_NORMAL, RB_APPSHIFT, RB_SHADOW];
+
+const S_NORMAL = `<b>src</b> 10.20.4.15:51422 &nbsp; <b>dst</b> 203.0.113.40:443 &nbsp; <b>proto</b> tcp
+<br><b>in-if</b> ethernet1/2 &nbsp; <b>app</b> not yet identified`;
+
+function reset() {
+  stages.forEach((s) => (s.className = 'pstage'));
+  drawRB(RBS[SC]);
+  clearMarks();
+  if (SC === 0) sess(S_NORMAL);
+  if (SC === 1) sess(`<b>src</b> 10.20.4.15:51888 &nbsp; <b>dst</b> 198.51.100.7:<b>443</b> &nbsp; <b>proto</b> tcp
+<br><b>app</b> not yet identified &nbsp; — looks like ordinary HTTPS`);
+  if (SC === 2) sess(`<b>src</b> 10.20.4.15:52001 &nbsp; <b>dst</b> 10.90.1.30:1521 &nbsp; <b>proto</b> tcp
+<br><b>src zone</b> trust &nbsp; <b>dst zone</b> pci`);
+}
+
+/* ---- Scenario 0: the ordinary path, all seven stages ---- */
+const NORMAL = [
+  { title: 'A user opens an internal web application',
+    body: 'A TCP session from the user network to a server that is published on a public address. Nothing unusual — the ordinary case is the one worth being able to narrate precisely.',
+    apply: () => { sess(S_NORMAL); } },
+  { title: '1 · Ingress interface fixes the source zone',
+    body: 'The packet lands on <code>ethernet1/2</code>, which belongs to the <strong>trust</strong> zone. Zones are properties of interfaces, not of addresses — a common confusion, and the reason "which zone is 10.20.4.15 in?" is not actually a well-formed question.',
+    apply: () => { st(0, 'on'); setTimeout(() => st(0, 'pass'), 400); } },
+  { title: '2 · Session lookup — is this already known?',
+    body: 'If a session already existed, the packet would take the fast path and <strong>skip policy evaluation entirely</strong>. This is why tightening a rule does not affect traffic already flowing, and why you clear sessions after a change you expect to bite.',
+    apply: () => { pass(1); st(1, 'on'); setTimeout(() => st(1, 'pass'), 400); } },
+  { title: '3 · Destination NAT is evaluated before policy',
+    body: 'The public destination <code>203.0.113.40</code> is NATted to the real server <code>10.60.2.11</code>. Note the wording: NAT is <em>evaluated</em> now so the true destination is known, but it is not yet what policy will match on.',
+    apply: () => { pass(2); st(2, 'on'); sess(`<b>src</b> 10.20.4.15:51422 &nbsp; <b>dst</b> 203.0.113.40:443 → <span class="chg">10.60.2.11:443</span>
+<br><b>src zone</b> trust &nbsp; <b>app</b> not yet identified`); setTimeout(() => st(2, 'pass'), 400); } },
+  { title: '4 · Route lookup gives you the destination zone',
+    body: 'A route lookup on the post-NAT address decides the egress interface, and the egress interface determines the <strong>destination zone</strong> — here <strong>dmz</strong>. Destination zone is therefore a routing outcome. Wrong route, wrong zone, no policy match.',
+    apply: () => { pass(3); st(3, 'on'); sess(`<b>src</b> 10.20.4.15:51422 &nbsp; <b>dst</b> 203.0.113.40:443 → <span class="chg">10.60.2.11:443</span>
+<br><b>src zone</b> trust &nbsp; <b>dst zone</b> <span class="chg">dmz</span> &nbsp; via ethernet1/4`); setTimeout(() => st(3, 'pass'), 400); } },
+  { title: '5 · Policy match — pre-NAT address, post-NAT zone',
+    body: 'Rules are read top to bottom. Rule 30 matches on zone pair and application, and evaluation <strong>stops there</strong>. The rule is written with the <em>public</em> destination address but the <em>internal</em> destination zone — the detail that trips up most inbound NAT rules.',
+    apply: () => { pass(4); st(4, 'on'); clearMarks(); mark(2, 'allow'); setTimeout(() => st(4, 'pass'), 500); } },
+  { title: '6 · Content inspection runs, because the action was allow',
+    body: 'Now the security profile group attached to rule 30 does its work: App-ID confirms the application, then antivirus, anti-spyware, vulnerability, URL filtering and file blocking. <strong>None of this would run on a deny rule</strong> — inspection is a property of permitted traffic.',
+    apply: () => { pass(5); st(5, 'on'); clearMarks(); mark(2, 'allow'); setTimeout(() => st(5, 'pass'), 500); } },
+  { title: '7 · Source NAT and egress',
+    body: 'Source NAT is applied on the way out, which is why it never affected the policy decision. The session is now in the table, and every subsequent packet takes the fast path at stage 2.',
+    apply: () => { pass(6); st(6, 'pass'); clearMarks(); mark(2, 'allow'); } },
+];
+
+/* ---- Scenario 1: App-ID re-evaluates mid-session ---- */
+const APPSHIFT = [
+  { title: 'A session to port 443 that is not web browsing',
+    body: 'Someone is tunnelling SSH inside TLS on port 443 to reach a host outside. To a port-based firewall this is indistinguishable from checking a news site.',
+    apply: () => { clearMarks(); } },
+  { title: '1–4 · Nothing here can help you',
+    body: 'Zone, session, NAT and routing all proceed normally. Not one of these stages has any opinion about what the traffic <em>is</em> — they are about where it came from and where it is going.',
+    apply: () => { pass(4); } },
+  { title: '5 · First policy match is made on port, not application',
+    body: 'The application is still unknown, so the firewall matches provisionally: rule 20 permits <code>web-browsing, ssl</code>, and this looks like SSL on 443. <strong>The session is allowed.</strong> Note rule 20 has service <code>any</code> — remember that.',
+    apply: () => { pass(4); st(4, 'warn'); clearMarks(); mark(1, 'allow'); } },
+  { title: '6 · App-ID keeps looking, and changes its mind',
+    body: 'A few exchanges in, App-ID has enough to reclassify the flow as <code>ssh-tunnel</code>. Identification is <strong>not a single first-packet decision</strong> — it refines as bytes arrive.',
+    apply: () => { pass(5); st(5, 'warn'); clearMarks(); mark(1, 'dead'); sess(`<b>app</b> ssl → <span class="chg">ssh-tunnel</span> &nbsp; (reclassified after 4 exchanges)`); } },
+  { title: 'The app shift — policy is re-evaluated',
+    body: 'Because the application changed, the firewall runs policy again with the new identity. This time rule 30 matches and <strong>denies</strong>. The session was permitted and is now torn down, which is why logs show sessions that were allowed and then closed.',
+    apply: () => { pass(5); st(4, 'block'); st(5, 'block'); skipFrom(6); clearMarks(); mark(1, 'dead'); mark(2, 'deny'); } },
+  { title: 'The lesson: application without service is half a control',
+    body: 'Rule 20 specified the application but left service as <code>any</code>, which permits it on <em>every</em> port. Setting service to <strong>application-default</strong> confines each application to the ports it is supposed to use — that is what actually closes the tunnelling path rather than just naming it.',
+    apply: () => { pass(5); st(4, 'block'); st(5, 'block'); skipFrom(6); clearMarks(); mark(1, 'dead'); mark(2, 'deny'); } },
+];
+
+/* ---- Scenario 2: the rule that never fires ---- */
+const SHADOW = [
+  { title: 'A rulebase with a control that does not exist',
+    body: 'Someone was asked to stop the corporate network reaching the cardholder environment, and wrote rule 30 to do exactly that. It reads correctly. It has been in production for two years.',
+    apply: () => { clearMarks(); } },
+  { title: 'A session from trust to the PCI zone',
+    body: 'A workstation opens a connection to an Oracle listener inside the PCI zone — precisely the traffic rule 30 was written to prevent.',
+    apply: () => { pass(4); } },
+  { title: '5 · Evaluation starts at the top and stops early',
+    body: 'Rule 10 does not match. <strong>Rule 20 does</strong> — <code>trust</code> to <code>any</code>, application <code>any</code>. It is an allow, so evaluation <strong>stops here</strong>. The traffic is permitted.',
+    apply: () => { pass(4); st(4, 'warn'); clearMarks(); mark(1, 'allow'); } },
+  { title: 'Rules 30 and 40 are never read',
+    body: 'They are not wrong, not misconfigured, and not disabled. They are simply <strong>unreachable</strong>, because a broader allow sits above them. Their hit counters read zero and always will.',
+    apply: () => { pass(4); st(4, 'warn'); clearMarks(); mark(1, 'allow'); mark(2, 'dead'); mark(3, 'dead'); } },
+  { title: 'Why an audit misses this',
+    body: 'A rule review shows a deny rule protecting the PCI zone, so the control appears to exist. A change-management record shows it was approved. Nothing in the configuration is red. <strong>Only the hit counter tells you the truth</strong> — and only if someone thinks to look at it.',
+    apply: () => { pass(4); st(4, 'warn'); clearMarks(); mark(1, 'allow'); mark(2, 'dead'); mark(3, 'dead'); } },
+  { title: 'The fix is ordering, and then the wide rule',
+    body: 'Move the denies above rule 20 so they are reachable, then decompose rule 20 into the applications actually logged against it. Ordering restores the control today; decomposing the broad allow is what stops the problem recurring. This is why the rulebase template puts broad permissions at the <em>bottom</em>.',
+    apply: () => { pass(4); st(4, 'block'); skipFrom(5); clearMarks(); mark(2, 'deny'); } },
+];
+
+const SETS = [NORMAL, APPSHIFT, SHADOW];
+const stepper = new Stepper({ steps: SETS[0], reset, delay: 2800 });
+
+document.querySelectorAll('#scenarios .sc').forEach((b) => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('#scenarios .sc').forEach((x) => x.classList.remove('on'));
+    b.classList.add('on');
+    SC = +b.dataset.s;
+    stepper.load(SETS[SC]);
+  });
+});
+</script>
+</body>
+</html>
