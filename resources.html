@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Courses & videos for security architects — mapped to a syllabus</title>
+<meta name="description" content="A curated set of Udemy courses, YouTube series and free reading for security architecture, mapped week by week onto a security architect syllabus: architecture design, IAM, Zero Trust and interview preparation.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<style>
+  .res { border: 1px solid var(--line); border-radius: var(--r); background: var(--bg-raise); padding: 15px 17px; margin: 11px 0; }
+  .res .hd { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  .res .kind { font: 700 .64rem/1 var(--sans); letter-spacing: .09em; text-transform: uppercase; border-radius: 4px; padding: 4px 7px; flex: none; }
+  .res .kind.Udemy { background: var(--violet-dim); color: #e3c9ff; }
+  .res .kind.YouTube { background: var(--bad-dim); color: #ffc2c2; }
+  .res .kind.Reading { background: var(--accent-dim); color: #b9d4ff; }
+  .res .kind\.Hands-on, .res .kind.Handson { background: var(--ok-dim); color: #a7f3c0; }
+  .res .ttl { font-weight: 620; font-size: 1rem; }
+  .res .ttl a { color: var(--accent); text-decoration: none; }
+  .res .ttl a:hover { text-decoration: underline; }
+  .res .cost { margin-left: auto; font: 640 .72rem var(--mono); color: var(--text-3); flex: none; }
+  .res .why { font-size: .89rem; color: var(--text-2); margin: 9px 0 0; }
+  .grouphead { margin: 34px 0 8px; padding: 14px 17px; border: 1px solid var(--line); border-radius: var(--r); background: linear-gradient(100deg, rgba(43,74,125,.26), transparent 72%); }
+  .grouphead .gt { font-weight: 640; color: var(--text); font-size: 1.06rem; }
+  .grouphead .gs { font-size: .86rem; color: var(--text-2); margin-top: 4px; }
+  .legend { display: flex; gap: 8px; flex-wrap: wrap; margin: 18px 0 0; }
+</style>
+</head>
+<body>
+
+<div class="topbar"><div class="topbar-in">
+  <a class="brand" href="index.html">Security Concepts</a>
+  <div class="spacer"></div>
+  <nav>
+    <a href="iam.html">IAM</a>
+    <a href="zero-trust.html">Zero Trust</a>
+    <a href="stride.html">STRIDE</a>
+    <a href="tls-inspection.html">TLS</a>
+    <a href="rbac-abac.html">RBAC/ABAC</a>
+    <a href="k8s-admission.html">K8s</a>
+    <a href="sabsa-togaf.html">SABSA</a>
+    <a href="mcp-agent-auth.html">AI agents</a>
+    <a href="market.html">Market</a>
+    <a href="interview-prep.html">Interview prep</a>
+    <a href="resources.html">Resources</a>
+  </nav>
+</div></div>
+
+<div class="wrap">
+
+<header style="padding:52px 0 4px">
+  <div class="eyebrow">Courses, videos and reading</div>
+  <h1>What to actually watch</h1>
+  <p class="lede">
+    A security architect syllabus gets you the structure. It rarely gets you depth on the things
+    interviewers push hardest on. These are the resources worth adding, grouped by the week you would
+    use them in — with a note on <em>why</em> each one earns its place rather than just a link.
+  </p>
+</header>
+
+<div class="legend">
+  <span class="chip">🟣 Udemy — paid</span>
+  <span class="chip">🔴 YouTube — free</span>
+  <span class="chip">🔵 Reading — free</span>
+  <span class="chip">🟢 Hands-on — free</span>
+</div>
+
+<div class="callout info">
+  <span class="t">One rule for all of it</span>
+  <p>
+    Watching is not learning. After each resource, close it and explain the idea out loud as if to a
+    colleague. The gap between "that made sense" and "I can explain it" is where interviews are won and
+    lost — and you can only find that gap by talking.
+  </p>
+</div>
+
+<div id="groups"></div>
+
+<h2>Where a syllabus usually leaves you short</h2>
+
+<p>
+  Most security architect curricula are strong on identity, network security and governance, and thin
+  in four places that keep coming up in interviews:
+</p>
+
+<table>
+  <thead><tr><th>Topic</th><th>Why it matters</th><th>Where to get it</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><strong>AI and GenAI security</strong></td>
+      <td>Increasingly named directly in job descriptions — agent authorisation, prompt injection, non-human identity.</td>
+      <td>Self-source. Start with the <a href="mcp-agent-auth.html">AI agent authorisation</a> explainer.</td>
+    </tr>
+    <tr>
+      <td><strong>Kubernetes security</strong></td>
+      <td>Admission control and workload identity come up in almost every product-company design round.</td>
+      <td>Self-source. Start with <a href="k8s-admission.html">admission control</a>.</td>
+    </tr>
+    <tr>
+      <td><strong>CSPM / CNAPP tooling</strong></td>
+      <td>Named products (Wiz, Prisma, Defender) appear as hard requirements more often than the concepts do.</td>
+      <td>Vendor free tiers and their own documentation.</td>
+    </tr>
+    <tr>
+      <td><strong>SABSA and TOGAF vocabulary</strong></td>
+      <td>Consulting and banking panels ask by name. Doing the thinking is not the same as having the words.</td>
+      <td>The reading below, plus <a href="sabsa-togaf.html">SABSA ↔ TOGAF</a>.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>Cost</h2>
+<p>
+  <strong id="freeCount">—</strong> of the <strong id="allCount">—</strong> resources here are free. The
+  paid ones are Udemy courses that are routinely discounted — never pay list price, and never buy more
+  than one at a time.
+</p>
+
+<div class="prevnext" style="margin-top:34px">
+  <a href="interview-prep.html">← Interview prep</a>
+  <a href="index.html">Concepts →</a>
+</div>
+
+</div>
+
+<script src="assets/app.js"></script>
+<script>
+const GROUPS = [
+  { g: "Architecture planning & design", w: "Week 1",
+    s: "Design patterns, attack trees, residual risk and the enterprise frameworks. This is where most people are weakest, because it is the part that is about judgement rather than tooling." },
+  { g: "Enterprise identity & access control", w: "Week 2",
+    s: "The heaviest week, and the highest return — identity appears in roughly three quarters of security architect job descriptions." },
+  { g: "Infrastructure, network & Zero Trust", w: "Week 3",
+    s: "Zero Trust as an architecture rather than a product, plus micro-segmentation and east-west traffic." },
+  { g: "Interview preparation", w: "Week 4",
+    s: "Question banks and company-specific guides. Use these as mock prompts, not as reading." },
+];
+
+const RESOURCES = [
+  { g: 0, kind: "Udemy", title: "Cyber Security Architecture Fundamentals",
+    cost: "Paid · often under ₹700 on sale",
+    url: "https://www.udemy.com/course/cyber-security-architecture-fundamentals/",
+    why: "The closest paid mirror of a standard architecture-design course, and it goes further on the parts that are usually skipped: security design patterns, attack trees, residual risk, and the enterprise frameworks (TOGAF, Zachman, SABSA) in one place. Watch it alongside your main course, not after." },
+  { g: 0, kind: "Reading", title: "Integrating SABSA with TOGAF — layer-to-ADM-phase mapping",
+    cost: "Free", url: "https://topictrick.com/blog/togaf-security-sabsa-integration",
+    why: "Short and high-yield. Gives you the exact sentence panels are listening for: SABSA's contextual layer runs in parallel with TOGAF Phase A, rather than being bolted on at Phase D. Roles that ask for SABSA or TOGAF by name are usually testing this one distinction." },
+  { g: 0, kind: "Udemy", title: "Modeling SABSA Security Architecture in ArchiMate with Archi",
+    cost: "Paid · optional deep-dive",
+    url: "https://www.udemy.com/course/modeling-sabsa-in-archimate-using-archi/",
+    why: "Only worth it if SABSA keeps blocking you. It turns the framework into actual diagrams using Archi, which is how you would produce the artefacts a head-of-architecture role expects to see." },
+
+  { g: 1, kind: "YouTube", title: "AWS — IAM Policy Evaluation Series (4 parts)",
+    cost: "Free", url: "https://www.youtube.com/watch?v=qsF6Kauh2J4",
+    why: "Official AWS series covering policy language, condition keys, evaluation chains, then a full request walkthrough. Probably the single highest-value free resource on this page — identity is the most frequently named requirement in security architect roles." },
+  { g: 1, kind: "Reading", title: "IAM policy evaluation logic, stage by stage",
+    cost: "Free", url: "https://hidekazu-konishi.com/entry/iam_policy_evaluation_logic_step_by_step.html",
+    why: "Walks all seven stages — explicit deny, RCP, SCP, resource policy, identity policy, permission boundary, session policy — across twelve worked request shapes. Panels like asking you to trace an authorisation by hand, and this is the reference for that." },
+  { g: 1, kind: "Hands-on", title: "AWS IAM Policy Simulator",
+    cost: "Free", url: "https://policysim.aws.amazon.com/",
+    why: "Do not just watch. Trace a policy by hand, commit to allow or deny out loud, then confirm in the simulator. Being wrong here is the fastest way to actually internalise evaluation order." },
+  { g: 1, kind: "Reading", title: "AWS docs — ABAC with tag condition keys",
+    cost: "Free", url: "https://docs.aws.amazon.com/IAM/latest/UserGuide/access_tags.html",
+    why: "Courses teach RBAC versus ABAC conceptually. This is how ABAC is actually implemented — aws:PrincipalTag and aws:ResourceTag — and why tag governance becomes an authorisation problem the moment you adopt it." },
+
+  { g: 2, kind: "YouTube", title: "Go Cloud Architects — Designing Zero Trust Cloud Security Architectures",
+    cost: "Free", url: "https://www.youtube.com/watch?v=iwRToU9o43A",
+    why: "Teaches the architectural thinking rather than the tooling, which is the shift most candidates need to make. Pair it with the step-by-step rollout video below for the phased-adoption narrative." },
+  { g: 2, kind: "YouTube", title: "Go Cloud Architects — Zero Trust Security Architecture, step by step",
+    cost: "Free", url: "https://www.youtube.com/watch?v=geVQlGpg0xg",
+    why: "Covers the seven pillars, a phased rollout, how to measure whether it worked, and the traps. Gives you a defensible answer to \"how would you actually roll this out?\" — the question where most candidates collapse into generalities." },
+  { g: 2, kind: "YouTube", title: "Anubhav Swami — cloud, zero-trust fabric and AI security deep dives",
+    cost: "Free", url: "https://anubhavswami.com/",
+    why: "A Cisco principal architect with 23 years in the field. Covers micro-segmentation, eBPF, service mesh and encrypted east-west traffic, plus MCP and agentic AI security — a rare combination of deep network and current AI material." },
+  { g: 2, kind: "Reading", title: "Cloud architecture threat modelling — AWS and Azure STRIDE guide",
+    cost: "Free", url: "https://www.decryptiondigest.com/blog/cloud-architecture-threat-modeling-aws-azure-guide",
+    why: "Shows why a cloud data-flow diagram has to include IAM trust policies and the instance metadata endpoint, then uses ATT&CK for Cloud as a completeness check. Good companion to a threat-surface exercise." },
+
+  { g: 3, kind: "Reading", title: "Product Security Architect Interview Pack 2026 — 18 questions",
+    cost: "Free", url: "https://www.product-security.expert/14-interview-labs/product-security-architect-interview-pack-2026.html",
+    why: "The best match for a product-company panel. Questions like \"what makes a threat model useful rather than decorative\" and \"how do you talk about trade-offs without sounding indecisive\" are exactly the judgement tests these loops run." },
+  { g: 3, kind: "Reading", title: "Security Architect scenario questions — 22 full scenarios",
+    cost: "Free", url: "https://github.com/jassics/security-interview-questions/blob/main/Security_Architect_Scenario_Questions.md",
+    why: "Long-form scenarios including rolling out a threat-modelling practice, running an architecture review board, build-versus-buy for secrets management, and SaaS multi-tenancy isolation. Best used as timed mock prompts." },
+  { g: 3, kind: "Reading", title: "Zscaler interview guide 2026",
+    cost: "Free", url: "https://www.techinterview.org/companies/zscaler-interview-guide/",
+    why: "Worth reading before you apply anywhere in the SASE or proxy space. The system-design round tends to be a globally distributed proxy or TLS-inspection pipeline — latency budgets, connection reuse, failover." },
+  { g: 3, kind: "Reading", title: "Palo Alto Networks interview guide 2026",
+    cost: "Free", url: "https://www.techinterview.org/companies/palo-alto-networks-interview-guide/",
+    why: "Useful even if you are not applying there. Its system-design round — telemetry ingestion at scale, multi-tenant isolation, false positives reaching analysts — is the template most security product companies now follow." },
+];
+
+const host = document.getElementById("groups");
+
+GROUPS.forEach((grp, gi) => {
+  const items = RESOURCES.filter((r) => r.g === gi);
+  host.insertAdjacentHTML("beforeend", `
+    <div class="grouphead">
+      <div class="gt">${grp.g} <span style="color:var(--text-3);font-weight:400;font-size:.86rem">· ${grp.w}</span></div>
+      <div class="gs">${grp.s}</div>
+    </div>`);
+
+  items.forEach((r) => {
+    host.insertAdjacentHTML("beforeend", `
+      <div class="res">
+        <div class="hd">
+          <span class="kind ${r.kind.replace("-", "")}">${r.kind}</span>
+          <span class="ttl"><a href="${r.url}" target="_blank" rel="noopener">${r.title} ↗</a></span>
+          <span class="cost">${r.cost}</span>
+        </div>
+        <p class="why">${r.why}</p>
+      </div>`);
+  });
+});
+
+document.getElementById("allCount").textContent = RESOURCES.length;
+document.getElementById("freeCount").textContent =
+  RESOURCES.filter((r) => r.cost.toLowerCase().startsWith("free")).length;
+</script>
+</body>
+</html>

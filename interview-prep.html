@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Security architect interviews — STAR, and 40 questions to practise</title>
+<meta name="description" content="How a product-company security architect loop differs from a consulting one, how to build STAR stories that land with a product panel, and 40 practice questions across architecture judgement, system design, behavioural and domain depth.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<style>
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 24px 0 6px; }
+  .tabs button { font: inherit; font-size: .87rem; cursor: pointer; background: var(--bg-raise);
+    color: var(--text-2); border: 1px solid var(--line); border-radius: 999px; padding: 6px 15px; transition: .15s var(--ease); }
+  .tabs button:hover { color: var(--text); border-color: var(--accent-dim); }
+  .tabs button.on { background: var(--accent); border-color: var(--accent); color: #08121f; font-weight: 640; }
+  .tabpane[hidden] { display: none; }
+  .qlist { counter-reset: q; margin: 14px 0 0; padding: 0; list-style: none; }
+  .qlist li { counter-increment: q; position: relative; padding: 11px 0 11px 34px; border-top: 1px solid var(--line-soft); font-size: .96rem; color: var(--text); }
+  .qlist li:first-child { border-top: 0; }
+  .qlist li::before { content: counter(q); position: absolute; left: 0; top: 12px;
+    font: 640 .72rem var(--mono); color: var(--accent); }
+  .qlist li .note { display: block; font-size: .86rem; color: var(--text-2); margin-top: 5px; }
+  .star-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin: 18px 0; }
+  .star-grid > div { border: 1px solid var(--line); border-radius: var(--r); background: var(--bg-raise); padding: 15px 16px; }
+  .star-grid .l { font: 700 1.5rem/1 var(--sans); color: var(--accent); }
+  .star-grid .n { font-weight: 640; color: var(--text); margin: 6px 0 5px; font-size: .96rem; }
+  .star-grid .d { font-size: .86rem; color: var(--text-2); line-height: 1.55; }
+  .star-grid .t { font-size: .81rem; color: var(--text-3); margin-top: 8px; font-style: italic; }
+</style>
+</head>
+<body>
+
+<div class="topbar"><div class="topbar-in">
+  <a class="brand" href="index.html">Security Concepts</a>
+  <div class="spacer"></div>
+  <nav>
+    <a href="iam.html">IAM</a>
+    <a href="zero-trust.html">Zero Trust</a>
+    <a href="stride.html">STRIDE</a>
+    <a href="tls-inspection.html">TLS</a>
+    <a href="rbac-abac.html">RBAC/ABAC</a>
+    <a href="k8s-admission.html">K8s</a>
+    <a href="sabsa-togaf.html">SABSA</a>
+    <a href="mcp-agent-auth.html">AI agents</a>
+    <a href="market.html">Market</a>
+    <a href="interview-prep.html">Interview prep</a>
+    <a href="resources.html">Resources</a>
+  </nav>
+</div></div>
+
+<div class="wrap">
+
+<header style="padding:52px 0 4px">
+  <div class="eyebrow">Product loops, STAR, and practice questions</div>
+  <h1>Interviewing as a security architect</h1>
+  <p class="lede">
+    Two loops that look similar and test opposite things, a way of building stories that survives
+    follow-up questions, and <span id="qTotal">40</span> questions to practise out loud.
+  </p>
+</header>
+
+<h2>A product loop and a consulting loop are not the same test</h2>
+
+<p>
+  Preparation for one is not wasted on the other, but they reward different behaviour. The mistake is
+  walking into a product panel with consulting instincts.
+</p>
+
+<table>
+  <thead>
+    <tr><th></th><th>Consulting / services</th><th>Product company</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><strong>Core question</strong></td><td>Can you advise a client credibly?</td><td>Can you own a design and ship it?</td></tr>
+    <tr><td><strong>Depth</strong></td><td>Breadth across frameworks and domains</td><td>Depth in two or three areas, down to the mechanism</td></tr>
+    <tr><td><strong>Design round</strong></td><td>Case-style, business-outcome framing</td><td>Whiteboard design with latency, scale and failure modes</td></tr>
+    <tr><td><strong>Behavioural</strong></td><td>Stakeholder management, difficult clients</td><td>Ambiguity, cross-team friction, customer impact</td></tr>
+    <tr><td><strong>Frameworks</strong></td><td>Named explicitly — SABSA, TOGAF, NIST</td><td>Rarely named; they want the reasoning underneath</td></tr>
+    <tr><td><strong>What sinks you</strong></td><td>Being vague on business value</td><td>Being vague on trade-offs, or having no opinion</td></tr>
+  </tbody>
+</table>
+
+<div class="callout warn">
+  <span class="t">The single biggest shift</span>
+  <p>
+    Consulting rewards balance. Product companies reward a <strong>position</strong>. "It depends on the
+    context" is a good consulting answer and a bad product answer. Take a side, name the trade-off you
+    accepted, and say what evidence would change your mind.
+  </p>
+</div>
+
+<h2>STAR, but weighted for a product panel</h2>
+
+<p>
+  Everyone knows the four letters. What people get wrong is the order and the proportions. A product
+  panel wants the result early, because it tells them whether the rest of the story is worth their
+  attention — and then they want to spend most of the time on your reasoning.
+</p>
+
+<div class="star-grid">
+  <div>
+    <div class="l">S</div>
+    <div class="n">Situation</div>
+    <div class="d">The constraint that made this hard. Not a company history lesson.</div>
+    <div class="t">Two sentences, maximum.</div>
+  </div>
+  <div>
+    <div class="l">T</div>
+    <div class="n">Task</div>
+    <div class="d">What you were optimising for — and what you were <em>not</em> allowed to break while doing it.</div>
+    <div class="t">One sentence. The tension lives here.</div>
+  </div>
+  <div>
+    <div class="l">A</div>
+    <div class="n">Action</div>
+    <div class="d">The decision, not the task list. Name the option you rejected and why.</div>
+    <div class="t">Most of your 90 seconds.</div>
+  </div>
+  <div>
+    <div class="l">R</div>
+    <div class="n">Result</div>
+    <div class="d">A number with a denominator, plus what it changed for the people using the system.</div>
+    <div class="t">Say this first, then loop back.</div>
+  </div>
+</div>
+
+<div class="callout info">
+  <span class="t">The test a story has to pass</span>
+  <p>
+    A good story survives three follow-ups. Before you rehearse one, write down the three hardest
+    questions a panel could ask about it — usually "what happens when your input is wrong", "how do you
+    roll this back", and "why not use the off-the-shelf thing" — and make sure you have real answers.
+    A story with no answers to those is a story that will collapse in the room.
+  </p>
+</div>
+
+<h2>How to build a story that lands</h2>
+
+<div class="callout ok">
+  <span class="t">Talk about the guardrail, not the build</span>
+  <p>
+    If you automated something, the interesting part is almost never the automation. It is what you did
+    about the blast radius — the timeout, the allow-list, the expiry, the approval step. Describing the
+    build makes you sound like an engineer; describing the failure mode you designed for makes you sound
+    like an architect.
+  </p>
+</div>
+
+<div class="callout bad">
+  <span class="t">Four ways candidates lose these rounds</span>
+  <p>
+    <strong>Leading with tools.</strong> "I used GuardDuty and Security Hub" is an engineer's answer.
+    "I treated repeat findings as design defects, and the control set followed from that" is an
+    architect's answer.<br><br>
+    <strong>Numbers without denominators.</strong> If you say 60%, expect "of what, over what period,
+    measured how?" One unsupported number contaminates every other number you give.<br><br>
+    <strong>Selling novelty instead of governance.</strong> "I built an AI chatbot" lands badly.
+    "I built a policy enforcement point for non-human identities" is the same work, described at the
+    right altitude.<br><br>
+    <strong>Unfinished "it depends".</strong> It depends <em>on what</em> — and which way do you lean by
+    default?
+  </p>
+</div>
+
+<h2>Practice questions</h2>
+<p class="muted" style="font-size:.92rem">
+  Say these out loud. Silent reading creates false confidence — record yourself answering five once and
+  you will hear the hedging immediately.
+</p>
+
+<div class="tabs" id="tabbar"></div>
+<div id="rounds"></div>
+
+<div class="prevnext" style="margin-top:34px">
+  <a href="market.html">← Market</a>
+  <a href="resources.html">Resources →</a>
+</div>
+
+</div>
+
+<script src="assets/app.js"></script>
+<script>
+const ROUNDS = [
+  {
+    id: "a", tab: "A · Judgement", title: "Architecture judgement",
+    blurb: "They want a position, not a survey. State the recommendation first, then what you traded away.",
+    qs: [
+      ["What is the difference between secure-by-default and secure-by-documentation?",
+       "The best answers come from something you have built where the system cannot skip a step a tired human could."],
+      ["What makes a threat model useful rather than decorative?",
+       "Useful means it changed a design decision. Decorative means it produced a document."],
+      ["When do you centralise a control versus embed it in the product team's stack?"],
+      ["How do you talk about architectural trade-offs without sounding indecisive?",
+       "Indecisive is listing options without ranking them. Naming a trade-off out loud is the opposite of indecisive."],
+      ["What is a good security requirement? Give one, and one bad one.",
+       "Bad: \"the system shall be secure.\" Good: testable, has an owner, names the failure mode."],
+      ["Describe a design decision you would reject even if it is technically clever."],
+      ["Engineering wants to defer mTLS because \"the network is private.\" What do you say?",
+       "This is the Zero Trust question in disguise — implicit trust from network position is the assumption to attack."],
+      ["Buy a commercial CNAPP, or improve native cloud controls first?"],
+      ["You inherit a platform with five overlapping policy engines. How do you rationalise it?"],
+      ["A product team wants support engineers to impersonate customers for debugging. Design it.",
+       "Break-glass thinking: time-bound, approved, logged, visible to the customer, never the default path."],
+    ],
+  },
+  {
+    id: "b", tab: "B · System design", title: "System design",
+    blurb: "Whiteboard, about 45 minutes. Draw on paper with a timer and narrate the flow as you draw.",
+    qs: [
+      ["Design a globally distributed forward proxy. Where does TLS inspection happen? What is your latency budget, and what breaks when a data centre drops offline?",
+       "Walk it hop by hop — client, resolver, nearest node, inspection, policy decision, upstream — and say what fails at each hop."],
+      ["Design multi-tenant isolation for a SaaS security platform. Shared cluster, shared node pool, or dedicated cluster — pick one and defend it.",
+       "Pick one. \"It depends\" loses this round."],
+      ["Design service-to-service authentication for a Kubernetes platform with 200 services.",
+       "Workload identity, SPIFFE, mesh mTLS, and what you do about the services that cannot be changed."],
+      ["Design a Zero Trust access architecture to replace a VPN for 5,000 remote employees. Phase it.",
+       "Phasing is the answer they want. Nobody removes a VPN in one go."],
+      ["Design the secrets management architecture for an organisation moving from VM monoliths to microservices. Build or buy?"],
+    ],
+  },
+  {
+    id: "c", tab: "C · Behavioural", title: "Behavioural",
+    blurb: "Map each of these to a specific story before the interview, not during it.",
+    qs: [
+      ["Tell me about something you shipped under ambiguity."],
+      ["A time you disagreed with an engineering team and lost. What happened next?",
+       "The \"what happened next\" is the actual question."],
+      ["The most complex architecture you have owned end to end."],
+      ["A security decision that turned out to be wrong.",
+       "You need one real answer here. Own the miss — the recovery is the point."],
+      ["How do you get a team to adopt a control they think is unnecessary?"],
+      ["A time you had to reduce scope to ship."],
+      ["How do you keep the customer in mind when the control makes their life harder?"],
+      ["Something you learned in the last six months that changed how you design."],
+    ],
+  },
+  {
+    id: "d", tab: "D · Domain depth", title: "Domain depth",
+    blurb: "Where breadth stops helping. Each of these has an animated walkthrough on this site.",
+    qs: [
+      ["IAM — Walk me through cloud policy evaluation for a cross-account request.",
+       "Explicit deny always wins, and cross-account needs an allow on both sides. See the <a href='iam.html'>IAM explainer</a>."],
+      ["IAM — Where does a service control policy sit relative to a permission boundary?"],
+      ["IAM — When would you choose ABAC over RBAC, and what breaks at scale?",
+       "Role explosion is the argument for ABAC. What breaks is tag governance — an ungoverned tag becomes an authorisation decision. See <a href='rbac-abac.html'>RBAC vs ABAC</a>."],
+      ["IAM — How do you design break-glass access?"],
+      ["Zero Trust — Why is Zero Trust an architecture and not a product?",
+       "See <a href='zero-trust.html'>Zero Trust vs perimeter</a>."],
+      ["Zero Trust — What are the pillars, and which one do organisations skip?",
+       "They skip device trust and data classification. Almost everyone does identity and calls it done."],
+      ["Zero Trust — How would you phase a rollout, and how would you measure whether it worked?"],
+      ["Zero Trust — What does \"assume breach\" change about a network design?"],
+      ["Cloud — How do you design multi-account governance?"],
+      ["Cloud — Where does CSPM stop being useful?"],
+      ["Cloud — What is the threat model of the instance metadata service?",
+       "SSRF to credential theft, and why the token-and-hop-limit version fixes it."],
+      ["Containers — Where does an admission controller fit?",
+       "Mutating before validating, both before anything is persisted. See <a href='k8s-admission.html'>K8s admission control</a>."],
+      ["Containers — Runtime versus build-time controls: where do you spend first, given a fixed budget?"],
+      ["Frameworks — How do SABSA and TOGAF relate?",
+       "The contextual and conceptual layers run parallel to Phases A and B — integrated from Architecture Vision, not appended later. See <a href='sabsa-togaf.html'>SABSA ↔ TOGAF</a>."],
+      ["Threat modelling — Walk me through STRIDE on a system you know.",
+       "See <a href='stride.html'>STRIDE</a>."],
+      ["AI — How do you authorise an AI agent to call a privileged tool?",
+       "Non-human identity, scoped tools, an audit trail, and one choke point rather than many. See <a href='mcp-agent-auth.html'>AI agent authorisation</a>."],
+      ["TLS — Where does inspection break, and what do you do about pinned certificates?",
+       "See <a href='tls-inspection.html'>TLS inspection</a>."],
+    ],
+  },
+];
+
+const total = ROUNDS.reduce((n, r) => n + r.qs.length, 0);
+document.getElementById("qTotal").textContent = total;
+
+const tabbar = document.getElementById("tabbar");
+const host = document.getElementById("rounds");
+
+ROUNDS.forEach((r, i) => {
+  tabbar.insertAdjacentHTML("beforeend", `<button data-t="${r.id}">${r.tab}</button>`);
+  host.insertAdjacentHTML("beforeend", `
+    <div class="tabpane" data-t="${r.id}"${i ? " hidden" : ""}>
+      <h3 style="margin-top:20px">${r.title} <span style="font:640 .74rem var(--mono);color:var(--text-3)">${r.qs.length} questions</span></h3>
+      <p class="muted" style="font-size:.9rem">${r.blurb}</p>
+      <ul class="qlist">
+        ${r.qs.map(([q, note]) =>
+          `<li>${q}${note ? `<span class="note">${note}</span>` : ""}</li>`).join("")}
+      </ul>
+    </div>`);
+});
+
+const btns = [...tabbar.querySelectorAll("button")];
+const panes = [...host.querySelectorAll(".tabpane")];
+btns.forEach((b) => b.addEventListener("click", () => {
+  btns.forEach((x) => x.classList.toggle("on", x === b));
+  panes.forEach((p) => (p.hidden = p.dataset.t !== b.dataset.t));
+}));
+btns[0].classList.add("on");
+</script>
+</body>
+</html>

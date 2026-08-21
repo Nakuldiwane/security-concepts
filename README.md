@@ -1,7 +1,8 @@
 # Security Concepts
 
-Animated explainers for eight security architecture concepts. Each one pairs an everyday analogy with a
-step-through animation of the real mechanism, then the version of the question an interview panel asks.
+Study material for security architecture interviews. Eight animated explainers — each pairing an
+everyday analogy with a step-through animation of the real mechanism — plus three pages on the
+interview itself: what job descriptions actually ask for, how to prepare, and what to watch.
 
 **Live site:** https://nakuldiwane.github.io/security-concepts/
 
@@ -18,6 +19,14 @@ step-through animation of the real mechanism, then the version of the question a
 | 07 | SABSA and TOGAF | The consultant in the room while plans are drawn |
 | 08 | AI agent authorisation | An intern with a supervisor, not a master keyring |
 
+## Interview pages
+
+| Page | What it covers |
+|---|---|
+| [Market](market.html) | 19 security architect job descriptions aggregated — which requirements appear most often, which products get named, and how the sectors differ |
+| [Interview prep](interview-prep.html) | Why a product loop and a consulting loop test opposite things, how to build a STAR story that survives three follow-ups, and 40 practice questions |
+| [Resources](resources.html) | Udemy courses, YouTube series and free reading, grouped by the week you would use them in, with a note on why each earns its place |
+
 ## Running it locally
 
 No build step and no dependencies — it is static HTML, CSS and vanilla JavaScript.
@@ -33,6 +42,9 @@ Then open http://localhost:8000.
 ```
 index.html            landing page
 iam.html              …one page per concept
+market.html           job description analysis
+interview-prep.html   STAR method and question bank
+resources.html        courses, videos and reading
 assets/style.css      design tokens and shared components
 assets/app.js         the Stepper class that drives every animation
 ```
