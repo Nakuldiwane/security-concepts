@@ -184,18 +184,193 @@
   </p>
 </div>
 
+<h3>What each layer actually produces</h3>
+
+<p>
+  A framework is only useful if each layer has an output somebody would miss if it were absent. This is
+  also the most practical way to answer "have you used SABSA?" — by naming artefacts rather than layers.
+</p>
+
+<table>
+  <thead><tr><th>Layer</th><th>Question it answers</th><th>Artefact you would actually produce</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Contextual</strong></td><td>What is the business trying to do, and what would hurt it?</td><td>Business attribute profile, risk appetite, regulatory scope, stakeholder map</td></tr>
+    <tr><td><strong>Conceptual</strong></td><td>What security properties must the architecture have?</td><td>Security principles, domain and trust-boundary model, control objectives per attribute</td></tr>
+    <tr><td><strong>Logical</strong></td><td>What services deliver those properties, independent of product?</td><td>Security service catalogue — authentication, authorisation, key management, monitoring — plus data flows and classification</td></tr>
+    <tr><td><strong>Physical</strong></td><td>With which mechanisms and products?</td><td><a href="patterns.html">Patterns</a> and standards: named services, settings, topologies</td></tr>
+    <tr><td><strong>Component</strong></td><td>Which specific versions, configurations and rules?</td><td>Build specifications, IaC modules, policy-as-code, hardening baselines</td></tr>
+    <tr><td><strong>Operational</strong></td><td>How is this run, measured and improved?</td><td>Runbooks, <a href="metrics.html">metrics and KRIs</a>, review cadence, exception register</td></tr>
+  </tbody>
+</table>
+
+<p>
+  Read down the artefact column and you have a description of a functioning security architecture
+  practice. Read it as a checklist against an organisation you know and the gaps are usually obvious: most
+  have the physical and component layers in some form, almost nothing at the contextual layer, and
+  therefore no way to explain why any of it exists.
+</p>
+
+<h3>The matrix, and the six questions</h3>
+
+<p>
+  SABSA's fuller structure is a <strong>matrix</strong>: the six layers down the side, and six
+  interrogatives across the top — <em>what, why, how, who, where, when</em>. The columns are inherited
+  from Zachman's framework, and each cell asks the same question at a different altitude.
+</p>
+
+<table>
+  <thead><tr><th>Column</th><th>Contextual layer asks</th><th>Physical layer asks</th></tr></thead>
+  <tbody>
+    <tr><td><strong>What</strong> — assets</td><td>What does the business value?</td><td>Which data stores, in which formats and locations?</td></tr>
+    <tr><td><strong>Why</strong> — motivation</td><td>What risk and regulation drives us?</td><td>Which control objective does this mechanism serve?</td></tr>
+    <tr><td><strong>How</strong> — process</td><td>What business processes exist?</td><td>Which mechanisms and product features are configured?</td></tr>
+    <tr><td><strong>Who</strong> — people</td><td>Which parties and roles are involved?</td><td>Which identities, entitlements and approval paths?</td></tr>
+    <tr><td><strong>Where</strong> — location</td><td>Which markets, jurisdictions, sites?</td><td>Which regions, networks, zones and hosts?</td></tr>
+    <tr><td><strong>When</strong> — time</td><td>What business cycles and deadlines?</td><td>What schedules, timeouts, retention and rotation periods?</td></tr>
+  </tbody>
+</table>
+
+<div class="callout info">
+  <span class="t">Why the matrix is worth knowing even if you never fill one in</span>
+  <p>
+    Nobody sensible completes all thirty-six cells. Its practical value is as a
+    <strong>completeness check</strong> during a design review: run the six questions against a proposal
+    and the omissions surface fast. In practice <em>where</em> and <em>when</em> are the columns that get
+    skipped, and they are precisely where jurisdiction, residency, retention and key-rotation problems
+    live — the ones that are expensive to fix later.
+  </p>
+</div>
+
 <h3>Business attributes — the actual mechanism</h3>
 <p>
   The device SABSA uses to make security business-driven is the <strong>business attribute profile</strong>.
   Instead of "we need encryption", you elicit attributes the business cares about — <em>confidential</em>,
   <em>available</em>, <em>auditable</em>, <em>recoverable</em> — and give each one a
-  <strong>measurable performance target</strong>. "Recoverable" becomes "restore to service within four
-  hours". Now it is traceable: every control downstream exists because it serves a named attribute with a
-  number attached, and any control that serves none is a candidate for deletion.
+  <strong>measurable performance target</strong>. Now it is traceable: every control downstream exists
+  because it serves a named attribute with a number attached, and any control that serves none is a
+  candidate for deletion.
 </p>
+
 <p>
-  That traceability is the answer to "why are we spending money on this?" — the question that ends most
-  security architecture programmes.
+  Concretely, for a retail payments platform, a profile fragment looks like this. Note that the attribute
+  names are deliberately business words, and the metric is what makes them architecture rather than
+  aspiration:
+</p>
+
+<table>
+  <thead><tr><th>Attribute</th><th>What the business means by it</th><th>Metric and target</th><th>What it drives</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><strong>Available</strong></td>
+      <td>Customers can transact during trading hours</td>
+      <td>99.95% monthly, measured at the customer edge</td>
+      <td>Redundancy, <a href="ddos.html">DDoS defence</a>, degradation paths for supplier failure</td>
+    </tr>
+    <tr>
+      <td><strong>Recoverable</strong></td>
+      <td>A bad day does not become a bad quarter</td>
+      <td>RTO 2 hours, RPO 15 minutes for the transaction ledger</td>
+      <td>Replication topology, tested failover, backup immutability</td>
+    </tr>
+    <tr>
+      <td><strong>Traceable</strong></td>
+      <td>We can reconstruct who did what, later, under challenge</td>
+      <td>100% of privileged actions logged, retained 400 days, tamper-evident</td>
+      <td>Log pipeline coverage, retention, segregation of log custody</td>
+    </tr>
+    <tr>
+      <td><strong>Confidential</strong></td>
+      <td>Customer data is not readable by people without a reason</td>
+      <td>Zero standing access to production data; access is just-in-time and reviewed</td>
+      <td><a href="rbac-abac.html">Access model</a>, key custody, pseudonymisation in lower environments</td>
+    </tr>
+    <tr>
+      <td><strong>Detectable</strong></td>
+      <td>We find out from our own systems, not from a customer or a regulator</td>
+      <td>Mean time to detect under 2 hours for the defined scenario set</td>
+      <td>Monitoring coverage, alert tuning, and — as it happens — the six-hour <a href="regulatory.html">reporting obligation</a></td>
+    </tr>
+    <tr>
+      <td><strong>Compliant</strong></td>
+      <td>We can evidence our position without a fire drill</td>
+      <td>Evidence for every in-scope control available as a query, not assembled by hand</td>
+      <td>Control instrumentation — see <a href="control-frameworks.html">control frameworks</a></td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout ok">
+  <span class="t">The traceability chain is the whole point</span>
+  <p>
+    Attribute → risk to that attribute → control objective → control → measurement. Six links, and the
+    value is that you can walk it in either direction. Upward, it answers <em>why are we spending money on
+    this?</em> — the question that quietly ends most security architecture programmes. Downward, it answers
+    <em>what would we stop doing if this attribute stopped mattering?</em>
+  </p>
+  <p>
+    That second direction is the one almost nobody can answer, and it is where the argument for
+    decommissioning controls comes from. A control serving no named attribute is either protecting
+    something nobody articulated, or it is legacy — and both cases deserve a conversation rather than
+    another year of licence renewal.
+  </p>
+</div>
+
+<h3>What security does in each ADM phase</h3>
+
+<p>
+  The layer-to-phase mapping is the headline, but interviewers who know TOGAF will probe what the security
+  contribution actually is phase by phase. This is the useful version:
+</p>
+
+<table>
+  <thead><tr><th>ADM phase</th><th>Security contribution</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Preliminary</strong></td><td>Establish the security architecture capability itself: who the architects are, the policy hierarchy, the design authority and its triage rule — see <a href="arch-governance.html">architecture governance</a></td></tr>
+    <tr><td><strong>A · Vision</strong></td><td>Identify security stakeholders, elicit business attributes with targets, establish regulatory scope and risk appetite. <em>This is the phase that gets skipped.</em></td></tr>
+    <tr><td><strong>B · Business architecture</strong></td><td>Data classification against business processes, trust boundaries between business domains, segregation-of-duty requirements</td></tr>
+    <tr><td><strong>C · Information systems</strong></td><td>Security services catalogue, identity and authorisation model, data flows across boundaries, <a href="stride.html">threat modelling</a> at the application-architecture level</td></tr>
+    <tr><td><strong>D · Technology architecture</strong></td><td>Mechanisms and products: network topology, key management, platform hardening, the physical-layer patterns</td></tr>
+    <tr><td><strong>E · Opportunities and solutions</strong></td><td>Sequencing. Which controls are prerequisites for which increments, and what residual risk each transitional state carries</td></tr>
+    <tr><td><strong>F · Migration planning</strong></td><td>Residual risk of the transition itself, and time-boxed exceptions covering the intermediate states</td></tr>
+    <tr><td><strong>G · Implementation governance</strong></td><td>Conformance of what is built against what was designed — in modern terms, policy-as-code and <a href="pipeline.html">pipeline gates</a></td></tr>
+    <tr><td><strong>H · Change management</strong></td><td>Whether the attributes and their targets still hold, and what triggers a re-architecture rather than another change request</td></tr>
+    <tr><td><strong>Requirements management</strong></td><td>Runs throughout. Security requirements are managed with all the others, not in a parallel register nobody reads</td></tr>
+  </tbody>
+</table>
+
+<div class="callout warn">
+  <span class="t">Phase E and F are where honest architects earn trust</span>
+  <p>
+    Everyone talks about Phase A. The phases that distinguish someone who has delivered from someone who
+    has read the method are E and F, because that is where you admit the target state will not exist for
+    two years and the intermediate states carry risk somebody must accept.
+  </p>
+  <p>
+    Being able to say "the migration created a period where both the old and new authentication paths were
+    live, and that was a named, time-boxed exception with the Head of Platform accepting it" is a much
+    stronger signal than describing a target-state diagram. It is also, structurally, the same skill as
+    writing a good <a href="risk.html">risk acceptance</a>.
+  </p>
+</div>
+
+<h3>Where the other frameworks sit</h3>
+
+<table>
+  <thead><tr><th>Framework</th><th>What it is</th><th>Use it for</th></tr></thead>
+  <tbody>
+    <tr><td><strong>TOGAF</strong></td><td>An enterprise architecture <em>method</em> — a process with phases and deliverables</td><td>Sequencing the work and engaging non-security architects in their own language</td></tr>
+    <tr><td><strong>SABSA</strong></td><td>A security architecture <em>method</em>, layered and traceable, with the business attribute as its distinctive device</td><td>Justifying security decisions in business terms and keeping traceability from requirement to control</td></tr>
+    <tr><td><strong>Zachman</strong></td><td>An <em>ontology</em> — a classification of architecture descriptions. Not a process, and deliberately so</td><td>Completeness checking. It tells you what descriptions exist, never what to do next</td></tr>
+    <tr><td><strong>NIST CSF 2.0</strong></td><td>An outcome taxonomy with maturity conversation built in</td><td>Assessing and communicating posture — see <a href="control-frameworks.html">control frameworks</a></td></tr>
+    <tr><td><strong>ISO 27001</strong></td><td>Auditable management-system requirements</td><td>Certifying that the process exists and runs</td></tr>
+  </tbody>
+</table>
+
+<p>
+  The distinction interviewers use to separate the memorised from the experienced is
+  <strong>method versus ontology</strong>. Zachman classifies; TOGAF and SABSA sequence. Saying "Zachman
+  is an ontology, not a method — it tells you what descriptions should exist, not the order to produce
+  them" is short, correct, and not something you get from a summary article.
 </p>
 
 <div class="callout warn">
@@ -205,6 +380,53 @@
     a business attribute profile you personally built. It is stronger to say you apply the thinking —
     business-driven, traceable, risk-based — and that you know where the formal method fits, than to
     overclaim and get unpicked.
+  </p>
+  <p>
+    Say the honest version and then demonstrate the thinking: "I have not run a full SABSA engagement. I
+    use the contextual-layer discipline — attributes with measurable targets — because it is what makes a
+    control defensible, and I would introduce the formal matrix only where the traceability is going to be
+    challenged, typically in a regulated environment." That is a better answer than either overclaiming or
+    conceding the gap without showing you understand what it is for.
+  </p>
+</div>
+
+<h3>The honest criticisms, and the lightweight version</h3>
+
+<p>
+  Being able to critique a framework you are advocating is a strong signal. SABSA's real problems:
+</p>
+
+<table>
+  <thead><tr><th>Criticism</th><th>Fair?</th></tr></thead>
+  <tbody>
+    <tr><td>Heavy, and generates documents that nobody maintains</td><td>Largely fair when applied fully. The matrix invites completionism, and a stale artefact is worse than none.</td></tr>
+    <tr><td>Assumes a stable, plannable target state</td><td>Fair. It was designed for enterprises with multi-year cycles, not product teams shipping weekly.</td></tr>
+    <tr><td>Certification and training are commercially controlled</td><td>True, and it limits adoption compared with freely available frameworks.</td></tr>
+    <tr><td>The vocabulary is a barrier</td><td>Fair. "Contextual layer" persuades nobody outside the discipline; "what would hurt the business, with a number on it" persuades everybody.</td></tr>
+    <tr><td>It does not tell you what controls to use</td><td>Not a criticism — that is deliberate. It is a method, and control catalogues are a different tool.</td></tr>
+  </tbody>
+</table>
+
+<p>
+  The version that survives contact with a product organisation keeps three things and drops the rest:
+  <strong>attributes with measurable targets</strong> agreed with the business,
+  <strong>traceability</strong> from each control back to an attribute, and
+  <strong>the six questions</strong> as a design-review checklist. Those cost days rather than quarters,
+  and they deliver most of the defensibility. The full matrix earns its keep mainly where you will be
+  challenged formally — a regulator, an assurance function, or a contract with a schedule attached.
+</p>
+
+<div class="callout bad">
+  <span class="t">The failure mode to watch for</span>
+  <p>
+    A SABSA programme that produces a complete matrix and no change to any system. It happens because the
+    artefacts are the deliverable in a consulting engagement, and completing them feels like progress. The
+    test is the same one that applies to <a href="patterns.html">patterns</a>: what would a delivery team
+    do differently on Monday because this exists?
+  </p>
+  <p>
+    If the answer is nothing, you have documentation, not architecture — regardless of how well the cells
+    are filled in.
   </p>
 </div>
 
@@ -219,6 +441,48 @@
     mapped onto each architecture component, and by Phases G and H governance checks that what was built
     still matches. The common failure is treating security as a Phase D concern: by then the choices that
     created the risk are already locked in, and all you can do is compensate."
+  </p>
+  <p>
+    "The mechanism I actually rely on is the business attribute with a number on it. 'Recoverable' is not a
+    requirement; 'RTO two hours, RPO fifteen minutes for the transaction ledger' is, and it drives a
+    replication topology. That gives traceability in both directions — I can justify every control by the
+    attribute it serves, and I can identify controls serving no attribute, which is where the
+    decommissioning conversation comes from."
+  </p>
+</div>
+
+<div class="callout info">
+  <span class="t">Likely follow-ups</span>
+  <p>
+    <em>"Which SABSA layer maps to which ADM phase?"</em> — Contextual with A, conceptual with B, logical
+    with C, physical with D, component with E and F, operational with G and H. The point of the mapping is
+    that security runs in parallel from the start rather than appearing at D.
+  </p>
+  <p>
+    <em>"What is a business attribute?"</em> — A property the business values, named in business language,
+    with a measurable performance target. The target is what makes it usable; without it you have an
+    adjective.
+  </p>
+  <p>
+    <em>"How does Zachman differ?"</em> — Zachman is an ontology, not a method. It classifies the
+    descriptions that should exist; it does not tell you the order to produce them. TOGAF and SABSA
+    sequence work; Zachman checks completeness.
+  </p>
+  <p>
+    <em>"Have you run a full SABSA engagement?"</em> — Answer honestly. Then show the thinking: attributes
+    with targets, traceability from control to attribute, and the six questions as a review checklist.
+    Overclaiming here collapses on the first request for a profile you built.
+  </p>
+  <p>
+    <em>"Is SABSA still relevant with agile delivery?"</em> — The heavy matrix is a poor fit for weekly
+    releases. The contextual-layer discipline is not — attributes and traceability get more valuable when
+    change is fast, because they are what tells you whether a change matters. Keep those, drop the
+    completionism.
+  </p>
+  <p>
+    <em>"Where does security sit in Phase E and F?"</em> — Sequencing and the risk of the intermediate
+    states. Target-state diagrams are easy; naming who accepted the exception that covered the eighteen
+    months in between is the part that shows delivery experience.
   </p>
 </div>
 

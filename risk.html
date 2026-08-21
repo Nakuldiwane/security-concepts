@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Risk: assess, treat, accept, own — Security Concepts</title>
+<meta name="description" content="Why three risks rated High cannot be compared, how decomposing frequency and magnitude into ranges makes them comparable, what insurance does and does not transfer, and the difference between accepting a risk and quietly ignoring it.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<style>
+  .risks { display: flex; flex-direction: column; gap: 7px; margin-bottom: 15px; }
+  .rk {
+    border: 1px solid var(--line); border-radius: 10px;
+    background: var(--bg-raise); padding: 10px 12px;
+    transition: all .3s var(--ease);
+  }
+  .rk .rh { display: flex; gap: 9px; align-items: baseline; flex-wrap: wrap; }
+  .rk .rname { font-size: .78rem; color: var(--text-2); font-weight: 560; }
+  .rk .badge {
+    font: 700 .58rem var(--sans); letter-spacing: .07em; text-transform: uppercase;
+    padding: 2px 7px; border-radius: 4px; border: 1px solid var(--line);
+    color: var(--text-3); white-space: nowrap;
+  }
+  .rk .badge.high { border-color: var(--bad); color: var(--bad); background: rgba(248,113,113,.11); }
+  .rk .val { margin-left: auto; font: 700 .72rem var(--mono); color: var(--text-3); white-space: nowrap; }
+  .rk .val.lit { color: var(--accent); }
+
+  /* Loss range on a shared log scale, so two "High" risks stop looking alike. */
+  .track2 { position: relative; height: 15px; margin-top: 9px; border-radius: 4px; background: var(--bg); overflow: hidden; }
+  .track2 .span {
+    position: absolute; top: 0; bottom: 0;
+    background: linear-gradient(90deg, rgba(110,168,254,.28), rgba(110,168,254,.68));
+    border-radius: 4px; transition: all .55s var(--ease);
+    left: 50%; width: 0;
+  }
+  .track2 .span.hot { background: linear-gradient(90deg, rgba(248,113,113,.3), rgba(248,113,113,.8)); }
+  .track2 .span.cool { background: linear-gradient(90deg, rgba(74,222,128,.28), rgba(74,222,128,.65)); }
+  .track2 .app {
+    position: absolute; top: -3px; bottom: -3px; width: 2px;
+    background: var(--warn); opacity: 0; transition: opacity .4s var(--ease);
+  }
+  .track2 .app.show { opacity: 1; }
+
+  .rk.on { border-color: var(--accent); background: #16233c; }
+  .rk.treat { border-color: var(--ok); background: rgba(74,222,128,.07); }
+  .rk.accept { border-color: var(--warn); background: rgba(251,191,36,.07); }
+  .rk.dim { opacity: .32; }
+
+  .axis { display: flex; justify-content: space-between; font: .58rem var(--mono); color: var(--text-3); margin-bottom: 13px; padding: 0 2px; }
+
+  .dec { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; margin-bottom: 13px; }
+  .d {
+    border: 1px solid var(--line); border-radius: 8px; padding: 8px 6px;
+    text-align: center; background: var(--bg-raise); transition: all .3s var(--ease);
+  }
+  .d .dl { font: 700 .62rem var(--sans); color: var(--text-3); }
+  .d .ds { font: .58rem var(--mono); color: var(--text-3); margin-top: 3px; }
+  .d.on { border-color: var(--accent); background: #16233c; }
+  .d.on .dl { color: var(--accent); }
+  .d.pick { border-color: var(--ok); background: rgba(74,222,128,.1); }
+  .d.pick .dl { color: var(--ok); }
+  .d.warn { border-color: var(--warn); background: rgba(251,191,36,.1); }
+  .d.warn .dl { color: var(--warn); }
+  .d.dim { opacity: .3; }
+
+  .note {
+    font-family: var(--mono); font-size: .69rem; color: var(--text-2);
+    border-top: 1px solid var(--line); padding-top: 10px; line-height: 1.7; min-height: 3.4em;
+  }
+  .note b { color: var(--accent); font-weight: 600; }
+  .note .w { color: var(--warn); } .note .g { color: var(--ok); } .note .r { color: var(--bad); }
+
+  /* Risk statement rewrite pairs. */
+  .rw { display: grid; grid-template-columns: 1fr 1fr; gap: 13px; margin: 18px 0; }
+  .rw > div { border-radius: 10px; padding: 13px 15px; border: 1px solid var(--line); }
+  .rw .bad2 { border-left: 3px solid var(--bad); }
+  .rw .good2 { border-left: 3px solid var(--ok); }
+  .rw .lbl { font: 700 .58rem var(--sans); letter-spacing: .09em; text-transform: uppercase; color: var(--text-3); margin-bottom: 7px; }
+  .rw .bad2 .lbl { color: var(--bad); }
+  .rw .good2 .lbl { color: var(--ok); }
+  .rw p { margin: 0 0 7px; font-size: .84rem; line-height: 1.6; }
+  .rw p:last-child { margin-bottom: 0; }
+  .rw .why { font-size: .77rem; color: var(--text-3); }
+
+  @media (max-width: 760px) {
+    .dec { grid-template-columns: repeat(2, 1fr); }
+    .rw { grid-template-columns: 1fr; }
+    .rk .val { margin-left: 0; width: 100%; }
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar"><div class="topbar-in">
+  <a class="brand" href="index.html">← Security Concepts</a>
+  <div class="spacer"></div>
+  <nav></nav>
+</div></div>
+
+<div class="wrap">
+
+<header class="page">
+  <div class="eyebrow" data-eyebrow></div>
+  <h1>Risk: assess, treat, accept, own</h1>
+  <p class="lede">
+    Most security risk registers cannot answer the only question that matters: given a fixed budget, which
+    of these should we fund first? Three entries all rated High, on a five-by-five grid, in different
+    business units, are not comparable — and a register that cannot rank its own contents is a document,
+    not a decision tool.
+  </p>
+</header>
+
+<div class="analogy">
+  <span class="tag">The analogy</span>
+  <p>
+    <strong>"It might rain" versus "70% chance of 20mm between two and six".</strong>
+  </p>
+  <p>
+    Both statements are uncertain. Neither claims to know the future. But only one of them lets you decide
+    whether to move the wedding reception indoors — because only one gives you a magnitude, a likelihood
+    and a window you can weigh against the cost of the marquee.
+  </p>
+  <p>
+    This is the whole argument about quantifying risk, and the objection people raise is always the same:
+    <em>you cannot possibly know</em>. Which is true, and beside the point. A forecast does not claim to
+    know. It gives a <strong>calibrated range</strong> that is honest about its own uncertainty, and it is
+    still enormously more useful than "it might rain" — a statement that is never wrong and never helpful.
+  </p>
+  <p>
+    A risk rated <em>High</em> on a coloured grid is "it might rain". It cannot be added to another risk,
+    compared against the cost of the control that would reduce it, or explained to a finance director in
+    terms they can act on. And note what a forecast never does: report a single number with no range.
+    That would be a false claim of precision, which is the failure people wrongly expect from
+    quantification.
+  </p>
+</div>
+
+<div class="stage-wrap">
+  <div class="scenarios" id="scenarios">
+    <button class="sc on" data-s="0">Three risks, all "High"</button>
+    <button class="sc" data-s="1">Decompose and compare</button>
+    <button class="sc" data-s="2">Treat, transfer, or accept and own</button>
+  </div>
+
+  <div class="stage">
+    <div class="risks" id="risks">
+      <div class="rk">
+        <div class="rh"><span class="rname">Ransomware encrypts the manufacturing scheduling system</span><span class="badge">—</span><span class="val">—</span></div>
+        <div class="track2"><div class="span"></div><div class="app"></div></div>
+      </div>
+      <div class="rk">
+        <div class="rh"><span class="rname">Insider exports the full customer table before resigning</span><span class="badge">—</span><span class="val">—</span></div>
+        <div class="track2"><div class="span"></div><div class="app"></div></div>
+      </div>
+      <div class="rk">
+        <div class="rh"><span class="rname">Third-party analytics provider is breached</span><span class="badge">—</span><span class="val">—</span></div>
+        <div class="track2"><div class="span"></div><div class="app"></div></div>
+      </div>
+    </div>
+
+    <div class="axis"><span>₹1L</span><span>₹10L</span><span>₹1Cr</span><span>₹10Cr</span><span>₹100Cr</span></div>
+
+    <div class="dec" id="dec">
+      <div class="d"><div class="dl">Avoid</div><div class="ds">stop doing it</div></div>
+      <div class="d"><div class="dl">Mitigate</div><div class="ds">add control</div></div>
+      <div class="d"><div class="dl">Transfer</div><div class="ds">insure / contract</div></div>
+      <div class="d"><div class="dl">Accept</div><div class="ds">named owner</div></div>
+    </div>
+
+    <div class="note" id="note"></div>
+  </div>
+
+  <div class="controls">
+    <button class="btn primary" id="bPlay">Play</button>
+    <button class="btn" id="bPrev">Back</button>
+    <button class="btn" id="bNext">Step</button>
+    <button class="btn" id="bReset">Reset</button>
+    <div class="dots" id="dots"></div>
+  </div>
+
+  <div class="caption">
+    <div class="step-title" id="stepTitle">Ready</div>
+    <div class="step-body" id="stepBody"></div>
+  </div>
+</div>
+
+<h2>What is actually happening</h2>
+
+<p>
+  Before any of the maths, there is a problem of language. Most entries in most risk registers are not
+  risks. They are vulnerabilities, missing controls, or topics — and none of those can be assessed,
+  because none of them state a loss.
+</p>
+
+<p>
+  A usable risk statement has four parts: <strong>an actor</strong>, <strong>an action</strong>,
+  <strong>an asset</strong>, and <strong>an effect</strong>. If you cannot identify all four, you are
+  holding something else.
+</p>
+
+<div class="rw">
+  <div class="bad2">
+    <div class="lbl">Not a risk</div>
+    <p>"Unpatched servers."</p>
+    <p class="why">A condition. It tells you nothing about who would exploit it, what they would reach, or
+    what it would cost. Two organisations with identical patch debt can face wildly different risk.</p>
+  </div>
+  <div class="good2">
+    <div class="lbl">A risk</div>
+    <p>"An opportunistic ransomware operator exploits an unpatched internet-facing VPN appliance to encrypt
+    the manufacturing scheduling system, halting production for one to five days."</p>
+    <p class="why">Actor, action, asset, effect. Now you can argue about the numbers — which is progress.</p>
+  </div>
+</div>
+
+<div class="rw">
+  <div class="bad2">
+    <div class="lbl">Not a risk</div>
+    <p>"We do not have a data loss prevention tool."</p>
+    <p class="why">A missing control, written as if the absence of a product were itself the harm. This
+    framing quietly pre-selects the treatment before anyone has assessed anything.</p>
+  </div>
+  <div class="good2">
+    <div class="lbl">A risk</div>
+    <p>"A departing employee with legitimate access exports the customer table to personal storage,
+    triggering a notifiable breach affecting up to 400,000 data principals."</p>
+    <p class="why">Now DLP is one candidate treatment among several — alongside access reduction, egress
+    monitoring and joiner-mover-leaver process changes.</p>
+  </div>
+</div>
+
+<div class="callout warn">
+  <span class="t">Why the sloppy version is actively harmful</span>
+  <p>
+    "We do not have a DLP tool" is not a neutral description. It names the solution inside the problem
+    statement, so the only possible treatment is buying the tool. Rewritten properly, the same concern
+    admits at least four treatments — reduce who can read the table at all, monitor egress, change the
+    leaver process, or accept it with monitoring — and one of those is usually cheaper and more effective
+    than the product.
+  </p>
+  <p>
+    This is one of the highest-leverage habits available to a security architect, and it costs nothing:
+    <strong>refuse to accept a risk statement that contains its own solution.</strong>
+  </p>
+</div>
+
+<h3>Qualitative and quantitative, honestly compared</h3>
+
+<p>
+  Quantification is not always right. It costs time, needs data you may not have, and can produce false
+  confidence if done carelessly. The mature position is knowing which to use when.
+</p>
+
+<table>
+  <thead><tr><th></th><th>Qualitative (High / Medium / Low)</th><th>Quantitative (ranges in money)</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Good for</strong></td><td>Fast triage, large volumes, spotting the obvious, engaging people with no risk background.</td><td>Choosing between control investments, justifying budget, aggregating exposure, board conversations.</td></tr>
+    <tr><td><strong>Effort</strong></td><td>Minutes per risk.</td><td>Hours to days for a material risk. Not viable for everything.</td></tr>
+    <tr><td><strong>Comparability</strong></td><td>Poor. Two Highs from different assessors are not the same thing.</td><td>Good. Money is money across business units.</td></tr>
+    <tr><td><strong>Aggregation</strong></td><td>Impossible. You cannot add three Highs.</td><td>Possible, and often the most surprising output.</td></tr>
+    <tr><td><strong>Failure mode</strong></td><td>Everything drifts to High, so the ranking carries no information.</td><td>Precise-looking numbers built on unexamined assumptions.</td></tr>
+    <tr><td><strong>Use it when</strong></td><td>Screening a long list, or the decision is obvious anyway.</td><td>The decision is contested, expensive, or has to be defended to someone outside security.</td></tr>
+  </tbody>
+</table>
+
+<div class="callout info">
+  <span class="t">The pragmatic answer, and a good thing to say out loud</span>
+  <p>
+    Use qualitative screening to find the ten or fifteen risks that matter, then quantify only those.
+    Quantifying a register of four hundred entries is a project that never finishes and produces a
+    spreadsheet nobody trusts. Quantifying the twelve that drive most of the exposure is a fortnight's
+    work that changes where the budget goes.
+  </p>
+</div>
+
+<h3>Where the heat map goes wrong</h3>
+
+<table>
+  <thead><tr><th>Problem</th><th>What happens</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><strong>Range compression</strong></td>
+      <td>Impact runs from a minor outage to an existential event, squeezed into five bands. Losses spanning four orders of magnitude land in the same colour.</td>
+    </tr>
+    <tr>
+      <td><strong>No aggregation</strong></td>
+      <td>Forty accepted Mediums may be a larger exposure than the one Critical everyone is watching. The grid cannot show this, so nobody sees it.</td>
+    </tr>
+    <tr>
+      <td><strong>Ordinal arithmetic</strong></td>
+      <td>Multiplying a likelihood score by an impact score is not meaningful — the numbers are labels, not quantities. The resulting "risk score" is arithmetic performed on adjectives.</td>
+    </tr>
+    <tr>
+      <td><strong>Colour politics</strong></td>
+      <td>Red items demand action, so there is pressure to rate down; conversely, teams wanting funding rate up. The scale becomes a negotiation rather than an assessment.</td>
+    </tr>
+    <tr>
+      <td><strong>Control cost is invisible</strong></td>
+      <td>Nothing on the grid tells you that reducing risk A costs ₹40 lakh and reducing risk B costs ₹4 crore, which is usually the deciding factor.</td>
+    </tr>
+    <tr>
+      <td><strong>Assessor variance</strong></td>
+      <td>The same scenario rated by two competent people commonly differs by two bands, and there is no mechanism to notice or resolve that.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>Decomposition, which is the part that actually helps</h3>
+
+<p>
+  The formal method most often named is <strong>FAIR</strong> — Factor Analysis of Information Risk, an
+  Open Group standard. You do not need the full taxonomy to get most of the value. What you need is the
+  habit of breaking a risk into parts small enough that you can defend an estimate for each, then letting
+  the arithmetic combine them.
+</p>
+
+<table>
+  <thead><tr><th>Factor</th><th>The question</th><th>Where an estimate comes from</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Threat event frequency</strong></td><td>How often does someone <em>attempt</em> this?</td><td>Your own logs and incident history, sector reporting, threat intelligence.</td></tr>
+    <tr><td><strong>Vulnerability</strong></td><td>What proportion of attempts succeed, given current controls?</td><td>Test results, red team outcomes, control coverage. Honest answers here are the hardest part.</td></tr>
+    <tr><td><strong>Loss event frequency</strong></td><td>Frequency × vulnerability.</td><td>Derived, not estimated.</td></tr>
+    <tr><td><strong>Primary loss</strong></td><td>Direct cost: response, downtime, recovery, replacement.</td><td>Finance can usually give you cost-per-hour of downtime, which is the single most useful number to obtain.</td></tr>
+    <tr><td><strong>Secondary loss</strong></td><td>Fines, legal costs, notification, churn, remediation demanded by customers.</td><td>Regulatory penalty ranges are published. Churn needs a marketing conversation.</td></tr>
+  </tbody>
+</table>
+
+<p>
+  Three practices separate this from numerology. <strong>Use ranges, never point estimates</strong> — a
+  90% confidence interval, stated as such. <strong>Calibrate the estimators</strong>, because untrained
+  people are systematically overconfident and this is measurable and fixable. And <strong>run the
+  distribution</strong> rather than multiplying midpoints, because the shape matters: a small chance of a
+  very large loss behaves nothing like a moderate loss every year, even when the averages match.
+</p>
+
+<div class="callout ok">
+  <span class="t">The output that changes conversations</span>
+  <p>
+    A <strong>loss exceedance curve</strong> — the probability of losing more than a given amount in a
+    year — is the artefact that gets a board's attention, because it answers their actual question. Not
+    "is cyber risk high", but "what is the chance this costs us more than ₹50 crore, and what does
+    ₹8 crore of control spend do to that number".
+  </p>
+  <p>
+    You do not need a platform to start. A defensible curve can be built in a spreadsheet with ranges and
+    a few thousand Monte Carlo trials. Saying that in an interview is stronger than naming a tool,
+    because it shows you understand the method rather than the product.
+  </p>
+</div>
+
+<div class="callout warn">
+  <span class="t">Be ready for the pushback, because it always comes</span>
+  <p>
+    <em>"You are making these numbers up."</em> The answer is that a range with a stated confidence level
+    is a claim you can be wrong about, and therefore a claim that can be improved. <em>High</em> is not.
+    Quantification does not add certainty; it makes the existing uncertainty explicit and reviewable
+    instead of hidden inside a colour.
+  </p>
+  <p>
+    The genuine risk is different, and worth conceding: <strong>false precision</strong>. Reporting
+    "expected annual loss ₹3.7 crore" with no interval invites exactly the criticism the method should
+    avoid. Always carry the range.
+  </p>
+</div>
+
+<h3>The four treatments, and the fifth that nobody writes down</h3>
+
+<table>
+  <thead><tr><th>Treatment</th><th>What it means</th><th>The catch</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><strong>Avoid</strong></td>
+      <td>Stop doing the thing. Retire the system, drop the data, exit the market.</td>
+      <td>Genuinely the strongest control and the most under-used. Deleting data you no longer need removes risk permanently and costs almost nothing.</td>
+    </tr>
+    <tr>
+      <td><strong>Mitigate</strong></td>
+      <td>Reduce frequency or magnitude with a control.</td>
+      <td>Reducing <em>magnitude</em> is usually cheaper and more reliable than reducing frequency. Segmentation and backups shrink the loss; prevention tries to stop the event.</td>
+    </tr>
+    <tr>
+      <td><strong>Transfer</strong></td>
+      <td>Insurance, or a contractual liability shift to a supplier.</td>
+      <td>Transfers <em>some</em> of the financial loss. Never transfers the incident, the outage, the regulator's interest, or the accountability.</td>
+    </tr>
+    <tr>
+      <td><strong>Accept</strong></td>
+      <td>A deliberate, recorded decision to carry it, by someone with authority to do so.</td>
+      <td>Only legitimate with a named accepter and a review trigger. Otherwise it is the fifth option wearing a badge.</td>
+    </tr>
+    <tr>
+      <td><strong>(Ignore)</strong></td>
+      <td>Nobody decided anything. The risk sits in a register nobody reads.</td>
+      <td>The default state of most registers, and indistinguishable from acceptance until an incident, at which point the absence of a decision becomes the finding.</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout bad">
+  <span class="t">What cyber insurance does not cover</span>
+  <p>
+    Transfer is the treatment most often overstated in interviews, so knowing its limits is a cheap way to
+    sound experienced. Policies commonly carve out or sub-limit: <strong>regulatory fines</strong> where
+    they are uninsurable by law, <strong>betterment</strong> — the cost of coming back better than you
+    were, which is most of what you actually want to spend on — <strong>reputational and contractual
+    loss</strong>, incidents traced to <strong>known unpatched vulnerabilities</strong>, and anything the
+    application's control representations turn out to have overstated.
+  </p>
+  <p>
+    That last one deserves emphasis: the proposal form is a set of assertions about your controls. If MFA
+    coverage was claimed at 100% and was 80%, the claim conversation becomes about that discrepancy. So
+    insurance quietly creates a control-accuracy obligation, which is a governance problem rather than a
+    procurement one.
+  </p>
+</div>
+
+<h3>Appetite, tolerance, capacity</h3>
+
+<p>
+  These three get used interchangeably and are not the same, and the distinction is a standard probe for
+  anyone claiming governance depth.
+</p>
+
+<table>
+  <thead><tr><th>Term</th><th>Meaning</th><th>Set by</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Capacity</strong></td><td>The maximum loss the organisation could absorb before it is in serious trouble. A fact about the balance sheet.</td><td>Reality.</td></tr>
+    <tr><td><strong>Appetite</strong></td><td>How much risk it <em>chooses</em> to carry in pursuit of its objectives. A strategic choice, always below capacity.</td><td>Board.</td></tr>
+    <tr><td><strong>Tolerance</strong></td><td>The acceptable variation around appetite for a specific area — the threshold at which something escalates.</td><td>Risk committee, per domain.</td></tr>
+  </tbody>
+</table>
+
+<p>
+  Most published appetite statements are unusable: <em>"we have a low appetite for cybersecurity risk."</em>
+  Nobody has ever made a decision differently because of that sentence. A usable statement is testable —
+  something like <em>"we will not accept any single scenario with a 10% or greater chance of exceeding
+  ₹25 crore annual loss, and aggregate accepted cyber exposure stays under ₹60 crore"</em>. That version
+  tells an architect what to escalate without asking, which is the entire point.
+</p>
+
+<div class="callout info">
+  <span class="t">Aggregation is where the real surprises live</span>
+  <p>
+    Thirty small risks individually below the escalation threshold, all depending on the same identity
+    provider, are not thirty small risks. They are one large risk that no single assessment reveals,
+    because each was assessed in isolation and each passed.
+  </p>
+  <p>
+    Finding these is a specifically architectural contribution — you are the person who can see that the
+    common factor exists. It is also the bridge to
+    <a href="third-party-risk.html">concentration risk</a>, which is the same phenomenon with a supplier
+    at the centre instead of a system.
+  </p>
+</div>
+
+<h3>Risk assessment that changes a design</h3>
+
+<p>
+  The distinction that matters for an architect: assessment can produce a <em>register entry</em>, or it
+  can produce a <em>design change</em>. The second is worth far more and is what separates this from a
+  compliance activity.
+</p>
+
+<table>
+  <thead><tr><th>Register-shaped output</th><th>Design-shaped output</th></tr></thead>
+  <tbody>
+    <tr><td>"Risk of data exfiltration from the analytics environment: High."</td><td>"We are not copying the full table into analytics. Pseudonymised extract, and the join key stays in the vault."</td></tr>
+    <tr><td>"Risk of lateral movement: High. Mitigation: improve segmentation."</td><td>"Payments moves to its own account with no transitive peering, so a compromise in corporate cannot route to it."</td></tr>
+    <tr><td>"Risk of supplier outage: Medium. Mitigation: monitor."</td><td>"The queue buffers 48 hours and degrades to read-only, so a supplier outage is a service degradation rather than a stoppage."</td></tr>
+    <tr><td>"Risk of credential theft: High. Mitigation: awareness training."</td><td>"Phishing-resistant factors on all administrative paths, so a stolen password is not sufficient."</td></tr>
+  </tbody>
+</table>
+
+<p>
+  Notice what the right-hand column shares: each one reduces <strong>magnitude</strong> rather than
+  attempting to reduce frequency, and each is a structural property of the design rather than an ongoing
+  behaviour someone has to sustain. Controls that depend on continuous human diligence decay; controls
+  that are properties of the architecture do not. Choosing the latter where you can is most of what good
+  risk-informed design looks like.
+</p>
+
+<div class="callout ok">
+  <span class="t">Reassessment should be event-driven, not annual</span>
+  <p>
+    An annual cycle means an assessment is on average six months stale, which for a fast-moving estate is
+    close to useless. Better to define triggers: a material architecture change, a new data class entering
+    the system, a supplier change, an incident in your sector involving the same pattern, or a control
+    that has been failing for a defined period.
+  </p>
+  <p>
+    Triggers also give you a much better answer to "when did you last look at this?" than a date — you can
+    say what would have caused you to look again, which demonstrates the process is real.
+  </p>
+</div>
+
+<h2>The interview angle</h2>
+
+<div class="callout ok">
+  <span class="t">"How would you decide between two security investments?"</span>
+  <p>
+    "I would not compare them on a five-by-five grid, because two Highs from different business units are
+    not comparable and cannot be ranked. I would state each risk properly first — actor, action, asset,
+    effect — because half the entries in most registers are conditions or missing controls, and those
+    cannot be assessed at all."
+  </p>
+  <p>
+    "Then I would decompose the two that matter: how often is this attempted, what fraction succeeds given
+    today's controls, and what does an event cost in primary and secondary loss. Ranges with a stated
+    confidence level, not point estimates, and I would take cost-per-hour of downtime from finance rather
+    than inventing it. That gives me a loss exceedance curve for each, and then the real comparison —
+    which is not which risk is bigger, but <strong>which control buys more reduction per rupee</strong>."
+  </p>
+  <p>
+    "I would also check for aggregation before recommending anything, because thirty accepted mediums
+    hanging off one identity provider is a bigger exposure than either of the two I was asked about, and
+    it is the kind of thing only someone looking across the estate will see."
+  </p>
+</div>
+
+<div class="callout info">
+  <span class="t">Likely follow-ups</span>
+  <p>
+    <em>"Is 'unpatched servers' a risk?"</em> — No, it is a condition. A risk needs an actor, an action,
+    an asset and an effect. Without those there is nothing to assess and no way to compare it to anything.
+  </p>
+  <p>
+    <em>"Our appetite statement says we have a low appetite for cyber risk. Is that useful?"</em> — No,
+    because it is not testable. A usable one names a threshold that tells an architect what to escalate
+    without asking.
+  </p>
+  <p>
+    <em>"We have cyber insurance, so that risk is transferred."</em> — Partly, and only financially.
+    Fines may be uninsurable, betterment is usually excluded, and the policy relies on control assertions
+    you made in the proposal — which turns accuracy of your control data into a governance obligation.
+  </p>
+  <p>
+    <em>"Who can accept a risk?"</em> — Someone with authority to carry the consequence, against a stated
+    threshold, with an expiry and a review trigger. Not "the business", and not a committee that met once.
+    See <a href="arch-governance.html">architecture governance</a>.
+  </p>
+  <p>
+    <em>"Isn't quantification just making numbers up?"</em> — A range with a confidence level is a claim
+    you can be wrong about and therefore improve. <em>High</em> is not. The failure to avoid is false
+    precision, which is why you always carry the interval.
+  </p>
+</div>
+
+<div class="prevnext" data-prevnext></div>
+
+<footer class="site">
+  Part of a security architecture study set. Figures in the animation are illustrative. FAIR is an Open
+  Group standard; check the current specification before quoting its taxonomy precisely.
+</footer>
+
+</div>
+
+<script src="assets/app.js"></script>
+<script>
+const rkEls  = [...document.querySelectorAll('#risks .rk')];
+const decEls = [...document.querySelectorAll('#dec .d')];
+const noteEl = document.getElementById('note');
+
+/* Log scale: ₹1 lakh at 0%, ₹100 crore at 100%. Four decades across the track. */
+const L_MIN = Math.log10(1e5), L_MAX = Math.log10(1e9);
+const pos = (v) => Math.max(0, Math.min(100, ((Math.log10(v) - L_MIN) / (L_MAX - L_MIN)) * 100));
+
+function risk(i, opts) {
+  const el = rkEls[i];
+  if (!el) return;
+  const o = opts || {};
+  el.className = 'rk' + (o.cls ? ' ' + o.cls : '');
+  const badge = el.querySelector('.badge');
+  badge.textContent = o.badge === undefined ? '—' : o.badge;
+  badge.className = 'badge' + (o.badgeCls ? ' ' + o.badgeCls : '');
+  const val = el.querySelector('.val');
+  val.textContent = o.val === undefined ? '—' : o.val;
+  val.className = 'val' + (o.valLit ? ' lit' : '');
+  const span = el.querySelector('.span');
+  if (o.lo && o.hi) {
+    const a = pos(o.lo), b = pos(o.hi);
+    span.style.left = a + '%';
+    span.style.width = Math.max(1.5, b - a) + '%';
+    span.className = 'span' + (o.spanCls ? ' ' + o.spanCls : '');
+  } else {
+    span.style.left = '50%';
+    span.style.width = '0';
+    span.className = 'span';
+  }
+  const app = el.querySelector('.app');
+  if (o.appetite) { app.style.left = pos(o.appetite) + '%'; app.className = 'app show'; }
+  else { app.className = 'app'; }
+}
+function dec(i, cls) { if (decEls[i]) decEls[i].className = 'd' + (cls ? ' ' + cls : ''); }
+function decs(spec) { spec.forEach((c, i) => dec(i, c)); }
+function note(html) { noteEl.innerHTML = html; }
+
+function reset() {
+  rkEls.forEach((_, i) => risk(i, {}));
+  decs(['', '', '', '']);
+  note('');
+}
+
+const HIGH = { badge: 'High', badgeCls: 'high' };
+
+/* ---- Scenario 0: the grid cannot rank its own contents ---- */
+const GRID = [
+  { title: 'Three risks from three business units',
+    body: 'A manufacturing outage, an insider data theft, and a supplier breach. Different units, different assessors, same annual review.',
+    apply: () => { rkEls.forEach((_, i) => risk(i, {})); note('<b>Three entries</b> · three assessors · one register'); } },
+  { title: 'All three come back rated High',
+    body: 'Each assessor followed the same five-by-five matrix and each arrived at High. Nobody did anything wrong. The scale simply has nowhere else to put anything that matters.',
+    apply: () => { [0,1,2].forEach(i => risk(i, HIGH)); note('<span class="r">Three Highs. Now rank them.</span>'); } },
+  { title: 'The budget covers one of them',
+    body: 'This is the question the register exists to answer, and it cannot. There is no information in the ranking, because the ranking is identical.',
+    apply: () => { [0,1,2].forEach(i => risk(i, HIGH)); decs(['dim', 'on', 'dim', 'dim']); note('<span class="w">Budget funds one. The register offers no basis for choosing.</span>'); } },
+  { title: 'So the decision gets made another way',
+    body: 'In practice: whichever executive is most persuasive, or whichever risk had an incident recently, or whichever vendor happened to present last month. The assessment did not inform the decision — it just preceded it.',
+    apply: () => { [0,1,2].forEach(i => risk(i, HIGH)); risk(0, { ...HIGH, cls: 'on' }); decs(['dim', 'on', 'dim', 'dim']); note('<span class="r">Decided by advocacy, not analysis.</span>'); } },
+  { title: 'And the ones you accepted are invisible',
+    body: 'Forty Mediums were accepted this cycle. Nobody can say what they add up to, because you cannot add adjectives. The aggregate exposure of everything you chose to carry is simply unknown.',
+    apply: () => { [0,1,2].forEach(i => risk(i, HIGH)); note('<span class="r">40 accepted Mediums · aggregate exposure: unknown</span>'); } },
+];
+
+/* ---- Scenario 1: decompose into ranges ---- */
+const QUANT = [
+  { title: 'Same three risks, stated properly',
+    body: 'Each rewritten with an actor, an action, an asset and an effect — so there is something specific enough to estimate.',
+    apply: () => { [0,1,2].forEach(i => risk(i, HIGH)); note('<b>Actor · action · asset · effect</b> for each.'); } },
+  { title: 'Frequency first: how often is this attempted, and how often does it land?',
+    body: 'Ransomware against an exposed appliance: attempted constantly, and with current patching perhaps once in four years it succeeds. Insider export: rare, but controls barely reduce it. Supplier breach: sector data suggests once in six years.',
+    apply: () => { risk(0, { ...HIGH, val: 'LEF 0.25/yr', valLit: true }); risk(1, { ...HIGH, val: 'LEF 0.1/yr', valLit: true }); risk(2, { ...HIGH, val: 'LEF 0.17/yr', valLit: true }); note('<b>Loss event frequency</b> = attempts × proportion that succeed'); } },
+  { title: 'Then magnitude, as a range',
+    body: 'Ransomware: production stops. Finance says ₹1.8 crore a day, one to five days, plus response. The 90% interval runs from about ₹2 crore to ₹12 crore. Wide — and honest.',
+    apply: () => { risk(0, { ...HIGH, cls: 'on', val: '₹2Cr – ₹12Cr', valLit: true, lo: 2e7, hi: 1.2e8, spanCls: 'hot' }); risk(1, HIGH); risk(2, HIGH); note('<b>Range, not a point.</b> 90% confidence interval, stated as such.'); } },
+  { title: 'The insider case is dominated by secondary loss',
+    body: 'Direct cost is small — there is no outage. But 400,000 data principals means notification, regulatory attention and churn. Secondary loss dwarfs primary, which is the opposite shape to the ransomware case.',
+    apply: () => { risk(0, { ...HIGH, val: '₹2Cr – ₹12Cr', lo: 2e7, hi: 1.2e8, spanCls: 'hot' }); risk(1, { ...HIGH, cls: 'on', val: '₹8Cr – ₹60Cr', valLit: true, lo: 8e7, hi: 6e8, spanCls: 'hot' }); risk(2, HIGH); note('<b>Primary vs secondary loss</b> — different shapes, same rating.'); } },
+  { title: 'And the supplier breach is much smaller than it felt',
+    body: 'The analytics provider holds a pseudonymised extract, not the customer table. Once quantified, the worst plausible case is roughly ₹40 lakh to ₹3 crore — an order of magnitude below the other two.',
+    apply: () => { risk(0, { ...HIGH, val: '₹2Cr – ₹12Cr', lo: 2e7, hi: 1.2e8, spanCls: 'hot' }); risk(1, { ...HIGH, val: '₹8Cr – ₹60Cr', lo: 8e7, hi: 6e8, spanCls: 'hot' }); risk(2, { ...HIGH, cls: 'on', val: '₹40L – ₹3Cr', valLit: true, lo: 4e6, hi: 3e7, spanCls: 'cool' }); note('<span class="g">Same rating, roughly 20× less exposure.</span>'); } },
+  { title: 'Now they are comparable — and the ranking has changed',
+    body: 'The insider scenario is the largest exposure and was third on the informal list. The supplier breach felt urgent because it involved an outside party, which is a bias, not an assessment.',
+    apply: () => { risk(0, { ...HIGH, val: '₹2Cr – ₹12Cr', lo: 2e7, hi: 1.2e8, spanCls: 'hot' }); risk(1, { ...HIGH, cls: 'on', val: '₹8Cr – ₹60Cr', lo: 8e7, hi: 6e8, spanCls: 'hot' }); risk(2, { ...HIGH, val: '₹40L – ₹3Cr', lo: 4e6, hi: 3e7, spanCls: 'cool' }); note('<span class="g">Ranking: insider > ransomware > supplier.</span> Money is comparable across units.'); } },
+  { title: 'The decision is about reduction per rupee, not size',
+    body: 'The real question was never which risk is biggest. Cutting the insider exposure means reducing who can read the whole table — cheap, structural. Cutting the ransomware exposure means faster restore, which reduces <em>magnitude</em>. Both beat buying a tool for the smallest risk.',
+    apply: () => { risk(0, { ...HIGH, val: '₹2Cr – ₹12Cr', lo: 2e7, hi: 1.2e8, spanCls: 'hot' }); risk(1, { ...HIGH, val: '₹8Cr – ₹60Cr', lo: 8e7, hi: 6e8, spanCls: 'hot' }); risk(2, { ...HIGH, val: '₹40L – ₹3Cr', lo: 4e6, hi: 3e7, spanCls: 'cool' }); decs(['', 'pick', '', '']); note('<b>Reduction per rupee</b> is the comparison that decides budget.'); } },
+];
+
+/* ---- Scenario 2: treat, transfer, accept ---- */
+const TREAT = [
+  { title: 'Appetite gives you a line to measure against',
+    body: 'The board has said no single scenario should carry a 10% chance of exceeding ₹25 crore. That is a testable statement — an architect can apply it without asking anyone.',
+    apply: () => { risk(0, { ...HIGH, val: '₹2Cr – ₹12Cr', lo: 2e7, hi: 1.2e8, spanCls: 'hot', appetite: 2.5e8 }); risk(1, { ...HIGH, val: '₹8Cr – ₹60Cr', lo: 8e7, hi: 6e8, spanCls: 'hot', appetite: 2.5e8 }); risk(2, { ...HIGH, val: '₹40L – ₹3Cr', lo: 4e6, hi: 3e7, spanCls: 'cool', appetite: 2.5e8 }); note('<span class="w">Appetite line: ₹25Cr.</span> The insider case crosses it.'); } },
+  { title: 'Reduce magnitude, not just likelihood',
+    body: 'For the insider risk: stop holding the full table where one person can read it. Pseudonymise the analytics extract and keep the join key in a vault. This does not make theft less likely — it makes the stolen thing worth far less.',
+    apply: () => { risk(0, { ...HIGH, val: '₹2Cr – ₹12Cr', lo: 2e7, hi: 1.2e8, spanCls: 'hot', appetite: 2.5e8 }); risk(1, { cls: 'treat', badge: 'Reduced', val: '₹1Cr – ₹9Cr', valLit: true, lo: 1e7, hi: 9e7, spanCls: 'cool', appetite: 2.5e8 }); risk(2, { ...HIGH, val: '₹40L – ₹3Cr', lo: 4e6, hi: 3e7, spanCls: 'cool', appetite: 2.5e8 }); decs(['', 'pick', '', '']); note('<span class="g">Now under appetite — by shrinking the loss, not the odds.</span>'); } },
+  { title: 'Avoid is the treatment nobody proposes',
+    body: 'Part of that reduction was simply deleting three years of records nobody needed. Data you do not hold cannot be stolen, it costs nothing to protect, and the risk is gone permanently rather than managed forever.',
+    apply: () => { risk(0, { ...HIGH, val: '₹2Cr – ₹12Cr', lo: 2e7, hi: 1.2e8, spanCls: 'hot', appetite: 2.5e8 }); risk(1, { cls: 'treat', badge: 'Reduced', val: '₹1Cr – ₹9Cr', lo: 1e7, hi: 9e7, spanCls: 'cool', appetite: 2.5e8 }); risk(2, { ...HIGH, val: '₹40L – ₹3Cr', lo: 4e6, hi: 3e7, spanCls: 'cool', appetite: 2.5e8 }); decs(['pick', 'pick', '', '']); note('<span class="g">Retention reduction: the cheapest control there is.</span>'); } },
+  { title: 'Transfer moves money, not accountability',
+    body: 'Insurance covers part of the ransomware loss. It will not cover betterment — the improved backup you actually want — may exclude an incident traced to a known unpatched CVE, and does nothing about the regulator or the outage itself.',
+    apply: () => { risk(0, { cls: 'on', badge: 'Insured (part)', val: '₹2Cr – ₹12Cr', lo: 2e7, hi: 1.2e8, spanCls: 'hot', appetite: 2.5e8 }); risk(1, { cls: 'treat', badge: 'Reduced', val: '₹1Cr – ₹9Cr', lo: 1e7, hi: 9e7, spanCls: 'cool', appetite: 2.5e8 }); risk(2, { ...HIGH, val: '₹40L – ₹3Cr', lo: 4e6, hi: 3e7, spanCls: 'cool', appetite: 2.5e8 }); decs(['pick', 'pick', 'warn', '']); note('<span class="w">Excluded: betterment, fines, known-CVE incidents, the outage.</span>'); } },
+  { title: 'The smallest risk should be accepted, deliberately',
+    body: 'Well under appetite, and further controls cost more than the exposure. Accepting it is the correct answer — but only as a decision with a name against it, a threshold that would change the answer, and a date.',
+    apply: () => { risk(0, { cls: 'on', badge: 'Insured (part)', val: '₹2Cr – ₹12Cr', lo: 2e7, hi: 1.2e8, spanCls: 'hot', appetite: 2.5e8 }); risk(1, { cls: 'treat', badge: 'Reduced', val: '₹1Cr – ₹9Cr', lo: 1e7, hi: 9e7, spanCls: 'cool', appetite: 2.5e8 }); risk(2, { cls: 'accept', badge: 'Accepted', val: 'owner: CDO', valLit: true, lo: 4e6, hi: 3e7, spanCls: 'cool', appetite: 2.5e8 }); decs(['pick', 'pick', 'warn', 'warn']); note('<b>Accepted by the Chief Data Officer</b> · revisit if scope or volume changes'); } },
+  { title: 'Acceptance needs a trigger, not an anniversary',
+    body: 'The recorded trigger: if the provider starts receiving direct identifiers, or volume passes 50,000 records, the acceptance lapses and it returns for assessment. That is far more useful than "review annually", which guarantees the assessment is on average six months stale.',
+    apply: () => { risk(0, { cls: 'on', badge: 'Insured (part)', val: '₹2Cr – ₹12Cr', lo: 2e7, hi: 1.2e8, spanCls: 'hot', appetite: 2.5e8 }); risk(1, { cls: 'treat', badge: 'Reduced', val: '₹1Cr – ₹9Cr', lo: 1e7, hi: 9e7, spanCls: 'cool', appetite: 2.5e8 }); risk(2, { cls: 'accept', badge: 'Accepted', val: 'trigger set', valLit: true, lo: 4e6, hi: 3e7, spanCls: 'cool', appetite: 2.5e8 }); decs(['pick', 'pick', 'warn', 'warn']); note('<span class="g">Trigger: direct identifiers, or volume > 50k.</span> Event-driven, not annual.'); } },
+  { title: 'Then check the aggregate, because that is the bit everyone misses',
+    body: 'Each accepted risk passed on its own. Add up everything the organisation chose to carry and compare it to appetite as a whole — thirty small acceptances hanging off one dependency is a single large exposure that no individual assessment reveals.',
+    apply: () => { risk(0, { cls: 'on', badge: 'Insured (part)', val: '₹2Cr – ₹12Cr', lo: 2e7, hi: 1.2e8, spanCls: 'hot', appetite: 2.5e8 }); risk(1, { cls: 'treat', badge: 'Reduced', val: '₹1Cr – ₹9Cr', lo: 1e7, hi: 9e7, spanCls: 'cool', appetite: 2.5e8 }); risk(2, { cls: 'accept', badge: 'Accepted', val: 'trigger set', lo: 4e6, hi: 3e7, spanCls: 'cool', appetite: 2.5e8 }); decs(['pick', 'pick', 'warn', 'warn']); note('<b>Aggregate accepted exposure</b> vs appetite — the number nobody calculates.'); } },
+];
+
+const SETS = [GRID, QUANT, TREAT];
+const stepper = new Stepper({ steps: SETS[0], reset, delay: 3200 });
+
+document.querySelectorAll('#scenarios .sc').forEach((b) => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('#scenarios .sc').forEach((x) => x.classList.remove('on'));
+    b.classList.add('on');
+    stepper.load(SETS[+b.dataset.s]);
+  });
+});
+</script>
+</body>
+</html>

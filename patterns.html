@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reference architectures and patterns — Security Concepts</title>
+<meta name="description" content="The requirement that appears in more security architect job descriptions than almost any other, and the one candidates least often evidence: authoring a reusable pattern with a stated trade-off, an applicability limit, a verification method and a named residual-risk owner.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<style>
+  /* Two views share the stage: four teams diverging, or one document
+     being assembled. Swapped by a class on .stage rather than rebuilt. */
+  .stage.m-teams .doc,
+  .stage.m-doc .teams { display: none; }
+
+  .teams { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }
+  .team {
+    border: 1px solid var(--line); border-radius: 10px;
+    background: var(--bg-raise); padding: 10px 9px;
+    transition: all .3s var(--ease); min-width: 0;
+  }
+  .team .tn { font: 700 .6rem var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
+  .team .tb {
+    font-family: var(--mono); font-size: .66rem; color: var(--text-2);
+    margin-top: 7px; line-height: 1.5; min-height: 3.4em;
+  }
+  .team.on { border-color: var(--accent); background: #16233c; transform: translateY(-2px); }
+  .team.div { border-color: var(--warn); background: rgba(251,191,36,.08); }
+  .team.div .tb { color: var(--warn); }
+  .team.ok { border-color: var(--ok); background: rgba(74,222,128,.08); }
+  .team.ok .tb { color: var(--ok); }
+  .team.bad { border-color: var(--bad); background: rgba(248,113,113,.09); }
+  .team.bad .tb { color: var(--bad); }
+  .team.dim { opacity: .3; }
+
+  /* The document. Seven sections, filled one at a time. */
+  .doc { display: flex; flex-direction: column; gap: 5px; margin-bottom: 14px; }
+  .dsec {
+    display: grid; grid-template-columns: 26px 132px 1fr; gap: 10px; align-items: start;
+    border: 1px solid var(--line); border-left: 3px solid var(--line);
+    border-radius: 8px; background: var(--bg-raise); padding: 8px 10px;
+    transition: all .3s var(--ease); opacity: .34;
+  }
+  .dsec .dn { font: 700 .64rem var(--mono); color: var(--text-3); padding-top: 1px; }
+  .dsec .dt { font: 600 .72rem var(--sans); color: var(--text-2); line-height: 1.35; }
+  .dsec .dbody { font-family: var(--mono); font-size: .66rem; color: var(--text-3); line-height: 1.55; }
+  .dsec.on { opacity: 1; border-left-color: var(--accent); background: #16233c; }
+  .dsec.on .dt { color: var(--text); }
+  .dsec.on .dbody { color: var(--text-2); }
+  .dsec.done { opacity: 1; border-left-color: var(--ok); }
+  .dsec.done .dbody { color: var(--text-2); }
+  .dsec.key { border-left-color: var(--warn); }
+
+  .outcome {
+    font-family: var(--mono); font-size: .7rem; color: var(--text-2);
+    border-top: 1px solid var(--line); padding-top: 10px; line-height: 1.7; min-height: 3.4em;
+  }
+  .outcome b { color: var(--accent); font-weight: 600; }
+  .outcome .w { color: var(--warn); }
+  .outcome .g { color: var(--ok); }
+  .outcome .r { color: var(--bad); }
+
+  /* The worked example, rendered as an artefact rather than prose. */
+  .pat {
+    border: 1px solid var(--line); border-radius: 12px;
+    background: var(--bg-raise); padding: 0; overflow: hidden; margin: 22px 0;
+  }
+  .pat > .ph {
+    padding: 13px 17px; border-bottom: 1px solid var(--line);
+    background: var(--bg-raise-2); display: flex; flex-wrap: wrap; gap: 10px; align-items: baseline;
+  }
+  .pat > .ph .pid { font: 700 .66rem var(--mono); color: var(--accent); }
+  .pat > .ph .pt { font: 600 .92rem var(--sans); color: var(--text); }
+  .pat > .ph .pv { font: .62rem var(--mono); color: var(--text-3); margin-left: auto; }
+  .pat .pr { display: grid; grid-template-columns: 158px 1fr; gap: 16px; padding: 11px 17px; border-bottom: 1px solid var(--line-soft); }
+  .pat .pr:last-child { border-bottom: 0; }
+  .pat .pk { font: 700 .6rem var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); padding-top: 2px; }
+  .pat .pvv { font-size: .855rem; color: var(--text-2); line-height: 1.62; }
+  .pat .pvv code { font-size: .78rem; }
+  .pat .pvv ul { margin: 5px 0 0; padding-left: 17px; }
+  .pat .pvv li { margin-bottom: 4px; }
+  .pat .pr.hl { background: rgba(251,191,36,.05); }
+  .pat .pr.hl .pk { color: var(--warn); }
+
+  @media (max-width: 760px) {
+    .teams { grid-template-columns: repeat(2, 1fr); }
+    .dsec { grid-template-columns: 22px 1fr; }
+    .dsec .dbody { grid-column: 1 / -1; }
+    .pat .pr { grid-template-columns: 1fr; gap: 5px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar"><div class="topbar-in">
+  <a class="brand" href="index.html">← Security Concepts</a>
+  <div class="spacer"></div>
+  <nav></nav>
+</div></div>
+
+<div class="wrap">
+
+<header class="page">
+  <div class="eyebrow" data-eyebrow></div>
+  <h1>Reference architectures and patterns</h1>
+  <p class="lede">
+    This came up in 11 of 19 security architect job descriptions — third most common of anything — and it
+    is the requirement candidates are least able to evidence. Everyone can list controls they have
+    configured. Very few can hand over a document that lets a team they have never met build the right
+    thing without asking, and fewer still can point to the line in it that names who owns the risk it
+    leaves behind.
+  </p>
+</header>
+
+<div class="analogy">
+  <span class="tag">The analogy</span>
+  <p>
+    You have been publishing <strong>photographs of furniture</strong> and wondering why nobody built any.
+  </p>
+  <p>
+    A photograph of a finished bookshelf shows what good looks like. It is genuinely useful — you can see
+    the proportions, the finish, roughly how it goes together. What it cannot do is let a stranger
+    reproduce it. For that you need the <strong>flat-pack instruction booklet</strong>: the parts list,
+    the order of assembly, the specific screw for each joint, and the note on page one saying
+    <em>this unit must be wall-fixed if you have children</em>.
+  </p>
+  <p>
+    Every part of that booklet maps onto something. The parts list is your <strong>standards</strong> —
+    the approved components you are allowed to build from. The step order is the <strong>decision</strong>,
+    already argued out so the customer does not have to. The warning on page one is the
+    <strong>applicability limit</strong>: the honest statement of where this design stops working. And the
+    little bag of screws you must not lose is the <strong>residual risk</strong> — the thing that is still
+    your problem after assembly, which somebody has to be named as owning.
+  </p>
+  <p>
+    Most security teams produce the photograph. It goes on the wiki, it gets shown at the architecture
+    forum, and then four teams build four different bookshelves.
+  </p>
+</div>
+
+<div class="stage-wrap">
+  <div class="scenarios" id="scenarios">
+    <button class="sc on" data-s="0">Four teams, one question</button>
+    <button class="sc" data-s="1">The pattern nobody used</button>
+    <button class="sc" data-s="2">Anatomy of one that works</button>
+  </div>
+
+  <div class="stage m-teams" id="stage">
+    <div class="teams" id="teams">
+      <div class="team"><div class="tn">Payments</div><div class="tb"></div></div>
+      <div class="team"><div class="tn">Onboarding</div><div class="tb"></div></div>
+      <div class="team"><div class="tn">Data platform</div><div class="tb"></div></div>
+      <div class="team"><div class="tn">Partner portal</div><div class="tb"></div></div>
+    </div>
+
+    <div class="doc" id="doc">
+      <div class="dsec"><div class="dn">1</div><div class="dt">Context and problem</div><div class="dbody"></div></div>
+      <div class="dsec"><div class="dn">2</div><div class="dt">Decision</div><div class="dbody"></div></div>
+      <div class="dsec"><div class="dn">3</div><div class="dt">Trade-off accepted</div><div class="dbody"></div></div>
+      <div class="dsec key"><div class="dn">4</div><div class="dt">Residual risk and owner</div><div class="dbody"></div></div>
+      <div class="dsec"><div class="dn">5</div><div class="dt">Applicability and limits</div><div class="dbody"></div></div>
+      <div class="dsec"><div class="dn">6</div><div class="dt">Verification</div><div class="dbody"></div></div>
+      <div class="dsec"><div class="dn">7</div><div class="dt">Implementation</div><div class="dbody"></div></div>
+    </div>
+
+    <div class="outcome" id="outcome"></div>
+  </div>
+
+  <div class="controls">
+    <button class="btn primary" id="bPlay">Play</button>
+    <button class="btn" id="bPrev">Back</button>
+    <button class="btn" id="bNext">Step</button>
+    <button class="btn" id="bReset">Reset</button>
+    <div class="dots" id="dots"></div>
+  </div>
+
+  <div class="caption">
+    <div class="step-title" id="stepTitle">Ready</div>
+    <div class="step-body" id="stepBody"></div>
+  </div>
+</div>
+
+<h2>What is actually happening</h2>
+
+<p>
+  The word "pattern" gets used for five different artefacts, which is most of why this area is muddled.
+  They are not interchangeable, they have different authors and different lifespans, and being able to
+  separate them cleanly is itself a signal of seniority.
+</p>
+
+<table>
+  <thead><tr><th>Artefact</th><th>Answers</th><th>Binding?</th><th>Lifespan</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><strong>Principle</strong></td>
+      <td>"What do we believe?" — <em>we prefer managed services over self-hosted</em></td>
+      <td>Directional. You argue against it, you do not breach it.</td>
+      <td>Years. Changes when strategy changes.</td>
+    </tr>
+    <tr>
+      <td><strong>Policy</strong></td>
+      <td>"What is mandatory?" — <em>data classified Confidential must be encrypted at rest</em></td>
+      <td>Yes. Breach needs a formal exception.</td>
+      <td>Years. Deliberately technology-free.</td>
+    </tr>
+    <tr>
+      <td><strong>Standard</strong></td>
+      <td>"With what, specifically?" — <em>AES-256, keys in KMS, rotation annual</em></td>
+      <td>Yes, and testable.</td>
+      <td>Months to a couple of years.</td>
+    </tr>
+    <tr>
+      <td><strong>Pattern</strong></td>
+      <td>"How do I assemble the approved parts to solve <em>this recurring problem</em>?"</td>
+      <td>Optional to use — but using it is the fast path, and deviating triggers review.</td>
+      <td>Months. Tracks the platform.</td>
+    </tr>
+    <tr>
+      <td><strong>Reference architecture</strong></td>
+      <td>"What does a whole target-state estate look like?"</td>
+      <td>No. It is a destination, not an instruction.</td>
+      <td>A year or two. Aspirational by nature.</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout info">
+  <span class="t">The distinction that matters most in an interview</span>
+  <p>
+    A <strong>reference architecture is a destination; a pattern is a route</strong>. Most organisations
+    have the first and believe they have the second. The tell is what happens when a team asks a concrete
+    question: if the answer is "here is the diagram, work it out", you have a reference architecture. If
+    the answer is "here is pattern P-014, and here is the Terraform module that implements it", you have
+    patterns.
+  </p>
+  <p>
+    The corollary is uncomfortable and worth saying out loud, because it demonstrates you have actually
+    done this: <strong>a pattern that is only a document is a suggestion</strong>. Until it exists as
+    something in the path of work — a module, a template, a pipeline check, an admission policy — its
+    adoption rate is whatever teams feel like, and you will not know what that rate is.
+  </p>
+</div>
+
+<h3>The seven sections, and what breaks when you omit each one</h3>
+
+<p>
+  You will find longer templates. Most of the length is ceremony. These seven are the ones where leaving
+  the section out causes a specific, predictable failure, which is a better test of whether a section
+  earns its place than whether some template includes it.
+</p>
+
+<table>
+  <thead><tr><th>Section</th><th>What it must answer</th><th>What happens if you omit it</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><strong>1 · Context and problem</strong></td>
+      <td>What recurring situation is this for, and roughly how often does it come up?</td>
+      <td>The library fills with patterns for problems nobody has, and teams cannot tell which one is theirs.</td>
+    </tr>
+    <tr>
+      <td><strong>2 · Decision</strong></td>
+      <td>The actual choice, with named services and settings — not "use strong authentication".</td>
+      <td>Every team re-derives the decision. You have written a principle and labelled it a pattern.</td>
+    </tr>
+    <tr>
+      <td><strong>3 · Trade-off accepted</strong></td>
+      <td>What you gave up, and which alternatives you rejected and why.</td>
+      <td>The first engineer with a good objection reopens the whole debate, because nothing records that it was already had.</td>
+    </tr>
+    <tr>
+      <td><strong>4 · Residual risk and owner</strong></td>
+      <td>What is still exposed after this is built correctly, and the <em>named role</em> accountable for it.</td>
+      <td>The risk is silently transferred to whoever is on call during the incident. This is the section that separates architecture from documentation.</td>
+    </tr>
+    <tr>
+      <td><strong>5 · Applicability and limits</strong></td>
+      <td>When to use it, and explicitly when <em>not</em> to.</td>
+      <td>It gets applied to a case it was never designed for, fails, and the pattern gets blamed instead of the misapplication.</td>
+    </tr>
+    <tr>
+      <td><strong>6 · Verification</strong></td>
+      <td>How someone proves an implementation actually conforms — ideally a query or a check, not an opinion.</td>
+      <td>Adoption is unmeasurable, and the auditor asks each team separately for the same evidence.</td>
+    </tr>
+    <tr>
+      <td><strong>7 · Implementation</strong></td>
+      <td>The module, template, policy or pipeline check that makes it the path of least resistance.</td>
+      <td>It stays a suggestion. Compliance decays quietly and you find out during an audit.</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout warn">
+  <span class="t">Section 4 is the one that changes how you are perceived</span>
+  <p>
+    Almost anyone can write sections 1, 2 and 5. Section 4 — <em>this pattern leaves X exposed, and the
+    Head of Payments Engineering owns that</em> — is the one that reads as architecture rather than
+    documentation, because it does three things at once: it admits the design is not perfect, it makes the
+    imperfection specific, and it puts a name against it.
+  </p>
+  <p>
+    It is also the section that gets deleted in review, and the reason is worth understanding. Nobody
+    wants to be the named owner, so the pressure is always to soften it to "the business accepts this
+    risk" — which names nobody and therefore accepts nothing. Holding that line under pressure is a
+    genuine part of the job, and describing a time you did it is one of the strongest stories you can
+    bring to an interview.
+  </p>
+</div>
+
+<h3>Why patterns fail, in order of how often</h3>
+
+<p>
+  Every failure below is a property of the pattern or its delivery, not of the teams. That framing is
+  itself the point: if adoption is low, the pattern is the defect.
+</p>
+
+<table>
+  <thead><tr><th>Failure</th><th>What it looks like</th><th>The fix</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><strong>Not in the path of work</strong></td>
+      <td>It lives in Confluence or SharePoint. Engineers live in the IDE and the pipeline.</td>
+      <td>Ship a module or template. Link the pattern from the failing pipeline check, not the other way round.</td>
+    </tr>
+    <tr>
+      <td><strong>Written at the wrong altitude</strong></td>
+      <td>"Ensure appropriate authentication and authorisation." True, and useless.</td>
+      <td>Name the service, the setting, the value. If two competent engineers can implement it differently, it is not specific enough.</td>
+    </tr>
+    <tr>
+      <td><strong>No applicability limit</strong></td>
+      <td>It assumed one cloud, one data classification, one traffic profile — and says so nowhere.</td>
+      <td>An explicit "do not use this when…" list. Three entries is usually enough.</td>
+    </tr>
+    <tr>
+      <td><strong>No owner</strong></td>
+      <td>Authored by someone who has since moved teams. Nobody can approve a change to it.</td>
+      <td>A named owning role, and a review date. Unowned patterns should be deprecated, not left to rot.</td>
+    </tr>
+    <tr>
+      <td><strong>Stale</strong></td>
+      <td>References a service version, console flow or product tier that no longer exists.</td>
+      <td>Version it and tie review to platform change, not the calendar. One stale pattern discredits the library.</td>
+    </tr>
+    <tr>
+      <td><strong>Too many of them</strong></td>
+      <td>Sixty patterns, forty of which are variants. Nobody can find the right one, so they ask a human.</td>
+      <td>Fewer, with parameters. If two patterns differ by one setting, that is one pattern with an option.</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout bad">
+  <span class="t">The measurement trap</span>
+  <p>
+    The instinctive metric is "number of patterns published". It is actively harmful: it rewards volume,
+    and volume is failure mode six. A library of sixty patterns is worse than a library of twelve,
+    because the cost of finding the right one exceeds the cost of asking someone — at which point you are
+    back to bespoke design with extra steps.
+  </p>
+  <p>
+    Measure <strong>adoption</strong> instead: what fraction of new services in scope were built on a
+    pattern, and what fraction of production deviates from the pattern it claims to follow. Both are
+    answerable from tags, from IaC state and from the verification query in section 6 — which is the
+    practical reason section 6 exists. That connects this page to
+    <a href="metrics.html">metrics and KRIs</a>.
+  </p>
+</div>
+
+<h3>From document to paved road</h3>
+
+<p>
+  The strongest version of this work is a progression, and being able to describe where an organisation
+  sits on it — and what the next step costs — is a much better answer than describing a document
+  template.
+</p>
+
+<table>
+  <thead><tr><th>Stage</th><th>What exists</th><th>Adoption you can expect</th></tr></thead>
+  <tbody>
+    <tr><td>0 · Tribal</td><td>Someone knows the right answer and gets asked.</td><td>High quality, does not scale, and leaves when they do.</td></tr>
+    <tr><td>1 · Diagram</td><td>A reference architecture on the wiki.</td><td>Directionally useful. Divergence continues.</td></tr>
+    <tr><td>2 · Pattern</td><td>The seven sections, versioned and owned.</td><td>The motivated teams comply. Perhaps a third.</td></tr>
+    <tr><td>3 · Module</td><td>A Terraform module or service template implementing it.</td><td>Most greenfield work, because it is now the fastest route.</td></tr>
+    <tr><td>4 · Enforced</td><td>A policy check in the pipeline and at admission, with an exception path.</td><td>Effectively all of it — and the deviations are visible rather than unknown.</td></tr>
+  </tbody>
+</table>
+
+<div class="callout ok">
+  <span class="t">Stage 4 needs stage 4 of the exception process too</span>
+  <p>
+    Enforcement without a working exception path does not produce compliance — it produces people
+    routing around you, and that is worse than stage 2 because you now have false confidence. The gate
+    and the waiver are one design, not two, which is why
+    <a href="arch-governance.html">architecture governance</a> and
+    <a href="pipeline.html">pipeline security</a> are the pages either side of this one.
+  </p>
+</div>
+
+<h2>A worked example</h2>
+
+<p>
+  Abstract advice about patterns is easy to nod along to and hard to act on, so here is a real one, at
+  the length a real one should be. Note how much of the value is in rows three, four and five — the parts
+  a diagram cannot carry.
+</p>
+
+<div class="pat">
+  <div class="ph">
+    <span class="pid">P-014</span>
+    <span class="pt">Exposing an internal API to a named third party</span>
+    <span class="pv">v2.3 · reviewed 2026-06 · next 2026-12</span>
+  </div>
+
+  <div class="pr">
+    <div class="pk">Context</div>
+    <div class="pvv">
+      A partner organisation needs programmatic access to a subset of an internal service. Arises roughly
+      six to ten times a year, usually with a commercial deadline attached. Excludes public/unauthenticated
+      APIs and excludes internal service-to-service calls.
+    </div>
+  </div>
+
+  <div class="pr">
+    <div class="pk">Decision</div>
+    <div class="pvv">
+      Terminate at the API gateway in the shared edge account. Partner authenticates with
+      <strong>mTLS</strong> using a certificate issued from the partner-facing intermediate CA, plus an
+      OAuth 2.0 client-credentials token scoped to the specific operations agreed. The gateway enforces
+      the <strong>OpenAPI schema</strong>, a per-partner rate limit and a request-size cap, then forwards
+      over a private link to the service. No partner traffic enters the service VPC directly. Every
+      request is logged with the partner identity and retained 400 days.
+    </div>
+  </div>
+
+  <div class="pr">
+    <div class="pk">Trade-off accepted</div>
+    <div class="pvv">
+      mTLS adds real certificate-lifecycle work — issuance, rotation, revocation and a renewal reminder
+      the partner will ignore — in exchange for a credential that cannot be copied out of a config file
+      and replayed. We rejected two alternatives:
+      <ul>
+        <li><strong>API key in a header</strong> — simpler, but bearer credentials leak into logs, screenshots and support tickets, and rotation requires partner cooperation we historically do not get.</li>
+        <li><strong>Site-to-site VPN into the service VPC</strong> — familiar to the network team, but it grants network reachability rather than API access, and the blast radius of a compromised partner becomes a routed path into our estate.</li>
+      </ul>
+      We also accept that schema enforcement will reject some legitimate-but-undocumented requests during
+      onboarding. That is deliberate: the alternative is an unspecified interface.
+    </div>
+  </div>
+
+  <div class="pr hl">
+    <div class="pk">Residual risk and owner</div>
+    <div class="pvv">
+      This pattern does <strong>not</strong> protect against a partner making requests they are entitled
+      to make, at volume, for data they should not want. Scope limits what operations they can call, not
+      whether their commercial use of the data is legitimate. It also does not detect a compromised
+      partner behaving like the partner.
+      <br><br>
+      <strong>Residual risk owner: Head of Partner Engineering.</strong> Mitigation is contractual plus
+      per-partner volume anomaly alerting, reviewed quarterly with the partner manager. Accepted
+      2026-06-11, review 2026-12.
+    </div>
+  </div>
+
+  <div class="pr">
+    <div class="pk">Applicability</div>
+    <div class="pvv">
+      <strong>Use when:</strong> a named third party, machine-to-machine, data classified Internal or
+      Confidential.<br>
+      <strong>Do not use when:</strong> the data is Restricted (use P-021, which adds per-field
+      tokenisation and a human approval step); the partner cannot support mTLS (escalate — do not silently
+      fall back to API keys); the integration is file-based or batch (use P-009); more than roughly fifty
+      partners are expected, because per-partner certificate operations stop being viable and you want a
+      federated identity broker instead.
+    </div>
+  </div>
+
+  <div class="pr">
+    <div class="pk">Verification</div>
+    <div class="pvv">
+      A conforming deployment satisfies all four: the gateway stage has mTLS required and a schema
+      attached; the target is a private integration, not a public endpoint; a per-partner usage plan with
+      a rate limit exists; and access logging is on with the partner identity field populated. Checked by
+      <code>conftest</code> against the Terraform plan in CI, and by a scheduled Config rule in
+      production. Non-conformance opens a ticket against the owning team, not against security.
+    </div>
+  </div>
+
+  <div class="pr">
+    <div class="pk">Implementation</div>
+    <div class="pvv">
+      <code>terraform-modules/partner-api</code> (v2.3) provisions all of the above with the partner name
+      and operation list as the only required inputs. Certificate issuance is a self-service pipeline job.
+      Median time from ticket to working sandbox endpoint: under a day. That number is the actual reason
+      teams use the pattern.
+    </div>
+  </div>
+</div>
+
+<div class="callout info">
+  <span class="t">Read the last row again</span>
+  <p>
+    "Median time from ticket to working sandbox endpoint: under a day." Nothing else in the document
+    drives adoption as hard as that line. Teams do not follow patterns because the architecture forum
+    approved them; they follow patterns because it is the quickest way to ship, and the quickest way to
+    ship happens to be the secure way.
+  </p>
+  <p>
+    If you can make the secure path the fast path, governance stops being a negotiation. If you cannot,
+    no amount of policy will hold — which is the same lesson as
+    <a href="pipeline.html">pipeline security</a>, arrived at from the other direction.
+  </p>
+</div>
+
+<h3>Governing the library</h3>
+
+<p>
+  A pattern library is itself a system that needs an owner, a lifecycle and a size limit. Some practical
+  positions worth having an opinion on, because interviewers probe them:
+</p>
+
+<table>
+  <thead><tr><th>Question</th><th>A defensible answer</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>How many patterns should we have?</td>
+      <td>Enough to cover the recurring cases, which in most estates is ten to twenty. If you are past thirty, you are probably encoding variants that should be parameters.</td>
+    </tr>
+    <tr>
+      <td>Who writes them?</td>
+      <td>An architect drafts, but the owning engineering team co-authors and must be able to implement it without help. A pattern written entirely by security is a pattern engineering does not believe.</td>
+    </tr>
+    <tr>
+      <td>Who approves them?</td>
+      <td>The design authority — but as a review of the trade-off and residual risk, not a line-by-line technical audit. See <a href="arch-governance.html">architecture governance</a>.</td>
+    </tr>
+    <tr>
+      <td>When do you review?</td>
+      <td>On platform change, not on a calendar. A quarterly review of twenty patterns is theatre; a triggered review when the underlying service changes is real.</td>
+    </tr>
+    <tr>
+      <td>How do you retire one?</td>
+      <td>Deprecate with a named successor and a migration window. Deleting a pattern that live systems claim to follow destroys your ability to answer "what is this built on?"</td>
+    </tr>
+    <tr>
+      <td>What about the deviations?</td>
+      <td>Each one is either a bug, an exception with an expiry, or evidence the pattern is wrong. Categorising them is how the library improves — and the third category is the most valuable.</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout warn">
+  <span class="t">One nuance that separates senior candidates</span>
+  <p>
+    Deviations are not all failures. If five teams have all deviated from a pattern in the same direction,
+    the pattern is wrong and the teams are right. Treating that as a compliance problem rather than a
+    signal is the most common way a pattern library becomes resented, and resented governance gets
+    bypassed rather than argued with.
+  </p>
+</div>
+
+<h2>The interview angle</h2>
+
+<div class="callout ok">
+  <span class="t">"Tell me about a reference architecture or pattern you have authored."</span>
+  <p>
+    This question is close to unavoidable, and vagueness is fatal because the interviewer is checking for
+    a specific artefact. Name one, state the recurring problem it solved and roughly how often it came
+    up, then go straight to the trade-off: what you chose, what you rejected, and why.
+  </p>
+  <p>
+    Then say the two things most candidates never say. First, the residual risk and who owned it —
+    "the pattern does not protect against a legitimate partner over-consuming, and the Head of Partner
+    Engineering accepted that with quarterly volume review." Second, how you know it was used —
+    "eleven of the thirteen integrations built that year went through the module, and the two that did not
+    had recorded exceptions with expiry dates."
+  </p>
+  <p>
+    Adoption evidence is what converts this from a document you wrote into a control that worked. If you
+    genuinely have not authored one, say so and describe the closest thing — a runbook, a hardened
+    template, a decision you standardised — and then say what you would add to make it a pattern. An
+    honest gap with a credible plan beats an inflated claim that collapses on the second follow-up.
+  </p>
+</div>
+
+<div class="callout info">
+  <span class="t">Likely follow-ups</span>
+  <p>
+    <em>"How is that different from a reference architecture?"</em> — A reference architecture is a
+    destination, a pattern is a route. The pattern carries the trade-off, the applicability limit and the
+    owner; the diagram carries none of those.
+  </p>
+  <p>
+    <em>"Nobody used it. What went wrong?"</em> — Almost always that it was not in the path of work, or
+    was written at the level of principles. Adoption is a property of the pattern, not of the teams.
+  </p>
+  <p>
+    <em>"How do you keep twenty patterns current?"</em> — Review on platform change rather than on a
+    calendar, version them, and deprecate with a named successor. One stale pattern discredits the whole
+    library.
+  </p>
+  <p>
+    <em>"Five teams have all deviated the same way. What do you do?"</em> — Change the pattern. Consistent
+    deviation is design feedback, not a compliance problem.
+  </p>
+  <p>
+    <em>"How do you measure success?"</em> — Adoption rate on new services and drift against the
+    verification query. Not the number of patterns published, which rewards exactly the wrong behaviour.
+  </p>
+</div>
+
+<div class="prevnext" data-prevnext></div>
+
+<footer class="site">
+  Part of a security architecture study set. The worked example is illustrative — service names, module
+  versions and dates are invented to show the shape of the artefact, not to be copied literally.
+</footer>
+
+</div>
+
+<script src="assets/app.js"></script>
+<script>
+const stageEl  = document.getElementById('stage');
+const teamEls  = [...document.querySelectorAll('#teams .team')];
+const docEls   = [...document.querySelectorAll('#doc .dsec')];
+const outEl    = document.getElementById('outcome');
+
+function mode(m) { stageEl.className = 'stage m-' + m; }
+function team(i, cls, txt) {
+  if (!teamEls[i]) return;
+  teamEls[i].className = 'team' + (cls ? ' ' + cls : '');
+  if (txt !== undefined) teamEls[i].querySelector('.tb').innerHTML = txt;
+}
+function clearTeams() { teamEls.forEach((_, i) => team(i, '', '')); }
+function sec(i, cls, txt) {
+  if (!docEls[i]) return;
+  const keep = docEls[i].classList.contains('key') ? ' key' : '';
+  docEls[i].className = 'dsec' + keep + (cls ? ' ' + cls : '');
+  if (txt !== undefined) docEls[i].querySelector('.dbody').innerHTML = txt;
+}
+function clearDoc() { docEls.forEach((_, i) => sec(i, '', '')); }
+function out(html) { outEl.innerHTML = html; }
+
+let SC = 0;
+
+function reset() {
+  clearTeams();
+  clearDoc();
+  out('');
+  mode(SC === 2 ? 'doc' : 'teams');
+}
+
+/* ---- Scenario 0: no pattern, so four defensible answers ---- */
+const DIVERGE = [
+  { title: 'The same question arrives four times',
+    body: 'Four teams each need to expose an internal API to a named partner. Same problem, same quarter, four separate conversations — none of which know about the others.',
+    apply: () => { mode('teams'); clearTeams(); out('<b>Question:</b> how do we let a partner call this API?'); } },
+  { title: 'There is a reference architecture, and it is good',
+    body: 'A well-drawn target-state diagram exists on the wiki. It shows an edge account, a gateway, private connectivity to services. Every team finds it and every team reads it.',
+    apply: () => { mode('teams'); clearTeams(); teamEls.forEach((_, i) => team(i, 'on', 'reads the<br>diagram')); out('<b>Reference architecture:</b> edge account → gateway → private link → service'); } },
+  { title: 'Four reasonable interpretations',
+    body: 'Nobody did anything stupid. The diagram showed the <em>destination</em> and each team picked a defensible route to it, informed by what they already knew how to operate.',
+    apply: () => { mode('teams'); team(0, 'div', 'gateway<br>+ mTLS'); team(1, 'div', 'ALB + API<br>key header'); team(2, 'div', 'NLB + IP<br>allow-list'); team(3, 'div', 'partner VPN<br>into VPC'); out('<span class="w">Four implementations. All defensible in isolation.</span>'); } },
+  { title: 'Individually fine, collectively the problem',
+    body: 'Now there are four authentication models, four revocation procedures, four log formats and four different answers to "how do we cut this partner off by Friday?" The estate is where the cost lands, not the build.',
+    apply: () => { mode('teams'); team(0, 'div', 'cert<br>lifecycle'); team(1, 'bad', 'key in<br>logs'); team(2, 'bad', 'IP spoof<br>+ NAT drift'); team(3, 'bad', 'routed path<br>into estate'); out('<span class="r">Four revocation procedures. Four audit conversations. Four things to patch.</span>'); } },
+  { title: 'What the diagram could not carry',
+    body: 'It could not say <em>why</em> mTLS over an API key, what the choice costs, when it does not apply, or who owns what it leaves exposed. Those are exactly the four things a pattern adds — and none of them are drawable.',
+    apply: () => { mode('teams'); team(0, 'div', 'gateway<br>+ mTLS'); team(1, 'bad', 'key in<br>logs'); team(2, 'bad', 'IP spoof<br>+ NAT drift'); team(3, 'bad', 'routed path<br>into estate'); out('<span class="w">Missing: the decision, the trade-off, the limits, the owner.</span>'); } },
+  { title: 'The bill arrives years later',
+    body: 'The partner VPN is still there in 2029, nobody remembers approving it, and it is on the critical path of a migration. Divergence is cheap on the day and expensive for a decade — which is the argument for patterns that actually lands with a budget holder.',
+    apply: () => { mode('teams'); team(0, 'div', 'still<br>running'); team(1, 'bad', 'still<br>running'); team(2, 'bad', 'still<br>running'); team(3, 'bad', 'nobody<br>owns it'); out('<span class="r">Four legacy integrations, one of them a routed path nobody approved.</span>'); } },
+];
+
+/* ---- Scenario 1: a pattern exists and still fails ---- */
+const IGNORED = [
+  { title: 'This time a pattern exists',
+    body: 'Eighteen pages, approved by the architecture review board, published last year. On paper this problem is solved. Watch each team hit a different failure — none of which is the team\u2019s fault.',
+    apply: () => { mode('teams'); clearTeams(); out('<b>P-014</b> exists · approved · published'); } },
+  { title: 'Team one never finds it',
+    body: 'It lives in a SharePoint folder two levels below a page called "Architecture Governance". The team works in the IDE, the pipeline and the ticket queue. Nothing in any of those mentions it.',
+    apply: () => { mode('teams'); clearTeams(); team(0, 'bad', 'never<br>found it'); out('<span class="r">Failure 1: not in the path of work.</span>'); } },
+  { title: 'Team two finds it and cannot use it',
+    body: '"Ensure appropriate authentication and mutual verification of both parties." Which is true, and leaves every real decision unmade. Written at the altitude of a principle and filed as a pattern.',
+    apply: () => { mode('teams'); team(0, 'bad', 'never<br>found it'); team(1, 'bad', 'too<br>abstract'); out('<span class="r">Failure 2: wrong altitude — no named service or setting.</span>'); } },
+  { title: 'Team three applies it, and it is wrong for them',
+    body: 'The pattern silently assumed one cloud and a partner who could manage certificates. This team is on Azure with a partner who cannot. There is no "do not use when" section, so they bend it until it fits.',
+    apply: () => { mode('teams'); team(0, 'bad', 'never<br>found it'); team(1, 'bad', 'too<br>abstract'); team(2, 'div', 'applied out<br>of scope'); out('<span class="w">Failure 3: no applicability limit, so it got misapplied.</span>'); } },
+  { title: 'Team four complies and still cannot prove it',
+    body: 'They followed it properly. But there is no verification section, so when the auditor asks, security has to inspect the build by hand — and the same conversation repeats for every team.',
+    apply: () => { mode('teams'); team(0, 'bad', 'never<br>found it'); team(1, 'bad', 'too<br>abstract'); team(2, 'div', 'applied out<br>of scope'); team(3, 'div', 'compliant,<br>unprovable'); out('<span class="w">Failure 4: no verification, so adoption is unmeasurable.</span>'); } },
+  { title: 'The pattern existed and changed nothing',
+    body: 'Every one of these is a defect in the pattern or its delivery — findability, altitude, limits, verification. <strong>Adoption is a property of the pattern, not of the teams.</strong> Say that in an interview and it lands, because most people blame the engineers.',
+    apply: () => { mode('teams'); team(0, 'bad', 'never<br>found it'); team(1, 'bad', 'too<br>abstract'); team(2, 'div', 'applied out<br>of scope'); team(3, 'div', 'compliant,<br>unprovable'); out('<span class="r">Approved, published, and zero measurable effect.</span>'); } },
+];
+
+/* ---- Scenario 2: assemble one that works ---- */
+const ANATOMY = [
+  { title: 'Build it section by section',
+    body: 'Seven sections. Each one exists because leaving it out causes a specific failure you just watched happen. Nothing here is ceremony.',
+    apply: () => { mode('doc'); clearDoc(); out('<b>P-014</b> · exposing an internal API to a named third party'); } },
+  { title: '1 · Context — is this pattern even mine?',
+    body: 'The recurring situation, and how often it occurs. Frequency matters: it tells a reader whether this is a well-trodden path or a one-off, and it tells you whether the pattern was worth writing.',
+    apply: () => { mode('doc'); sec(0, 'on', 'partner needs API access · 6–10× a year · not public APIs, not internal service-to-service'); out('<b>P-014</b> · exposing an internal API to a named third party'); } },
+  { title: '2 · Decision — specific enough to be implemented twice identically',
+    body: 'Named services, named settings. The test is simple: if two competent engineers could read this and build different things, it is not a decision yet.',
+    apply: () => { mode('doc'); sec(0, 'done'); sec(1, 'on', 'gateway in edge account · mTLS from partner CA · OAuth2 client-credentials, scoped · schema + rate limit + size cap · private link to service'); out('<b>Decision:</b> one route, stated precisely.'); } },
+  { title: '3 · Trade-off — the debate, recorded so it stops recurring',
+    body: 'What you gave up and what you rejected. Without this, the first engineer with a reasonable objection reopens the whole argument, because nothing records that it was already had.',
+    apply: () => { mode('doc'); sec(0, 'done'); sec(1, 'done'); sec(2, 'on', 'accepts certificate lifecycle cost · rejected API keys (bearer creds leak, rotation needs partner) · rejected VPN (grants reachability, not API access)'); out('<b>Trade-off:</b> cert operations bought us a non-replayable credential.'); } },
+  { title: '4 · Residual risk and owner — the line that makes it governance',
+    body: 'What is still exposed when this is built <em>correctly</em>, plus a named role. Here: scope limits which operations a partner may call, not whether their use of the data is legitimate. That gap is real, permanent, and now owned.',
+    apply: () => { mode('doc'); sec(0, 'done'); sec(1, 'done'); sec(2, 'done'); sec(3, 'on', 'does NOT stop a legitimate partner over-consuming · owner: Head of Partner Engineering · contractual + volume anomaly alerting · accepted 2026-06-11, review 2026-12'); out('<span class="w">This is the section that gets deleted in review. Hold it.</span>'); } },
+  { title: '5 · Applicability — including where it stops working',
+    body: 'The "do not use when" list is what stops the pattern being applied to a case it was never designed for and then blamed. Note it routes elsewhere rather than just refusing: Restricted data goes to P-021.',
+    apply: () => { mode('doc'); [0,1,2,3].forEach(i => sec(i, 'done')); sec(3, 'done'); sec(4, 'on', 'use: named partner, M2M, Internal/Confidential · not: Restricted (→P-021), partner without mTLS (escalate), batch (→P-009), >~50 partners (use a broker)'); out('<b>Applicability:</b> three exclusions, each with a destination.'); } },
+  { title: '6 · Verification — how anyone proves conformance without you',
+    body: 'Four checkable conditions, run by <code>conftest</code> in CI and a Config rule in production. This is what turns adoption from an opinion into a number, and what stops the auditor asking each team separately.',
+    apply: () => { mode('doc'); [0,1,2,3,4].forEach(i => sec(i, 'done')); sec(5, 'on', 'mTLS required + schema attached · private integration · per-partner usage plan · access logging with partner identity — conftest in CI, Config rule in prod'); out('<b>Verification:</b> adoption becomes measurable.'); } },
+  { title: '7 · Implementation — make it the fastest route',
+    body: 'A module taking the partner name and operation list. Ticket to working sandbox endpoint in under a day. <strong>That number drives adoption harder than the approval that authorised the pattern.</strong>',
+    apply: () => { mode('doc'); [0,1,2,3,4,5].forEach(i => sec(i, 'done')); sec(6, 'on', 'terraform-modules/partner-api v2.3 · self-service cert pipeline · ticket → sandbox endpoint in under a day'); out('<span class="g">Secure path is now the fast path.</span>'); } },
+  { title: 'It is now a control, not a suggestion',
+    body: 'Findable because it is a module. Implementable because the decision is specific. Defensible because the trade-off is recorded. Governable because the residual risk has a name. Measurable because verification is a query. The document was never the point — it was the shortest way to describe a paved road.',
+    apply: () => { mode('doc'); docEls.forEach((_, i) => sec(i, 'done')); out('<span class="g">Findable · implementable · defensible · governable · measurable.</span>'); } },
+];
+
+const SETS = [DIVERGE, IGNORED, ANATOMY];
+const stepper = new Stepper({ steps: SETS[0], reset, delay: 3000 });
+
+document.querySelectorAll('#scenarios .sc').forEach((b) => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('#scenarios .sc').forEach((x) => x.classList.remove('on'));
+    b.classList.add('on');
+    SC = +b.dataset.s;
+    stepper.load(SETS[SC]);
+  });
+});
+</script>
+</body>
+</html>

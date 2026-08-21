@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Metrics, KRIs and maturity — Security Concepts</title>
+<meta name="description" content="Why counting blocked attacks tells a board nothing, the difference between a KPI and a KRI, how to build a metric with a threshold and an owner, and what maturity models are honestly good for.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<style>
+  /* Dashboard tiles, then the same question answered properly. */
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+  .tl {
+    border: 1px solid var(--line); border-radius: 10px; background: var(--bg-raise);
+    padding: 11px 11px; transition: all .3s var(--ease); min-width: 0;
+  }
+  .tl .tk { font: 700 .56rem var(--sans); letter-spacing: .07em; text-transform: uppercase; color: var(--text-3); line-height: 1.3; }
+  .tl .tv { font: 700 1.15rem var(--mono); color: var(--text-2); margin-top: 6px; }
+  .tl .tsub { font-family: var(--mono); font-size: .58rem; color: var(--text-3); margin-top: 3px; min-height: 2.4em; line-height: 1.4; }
+  .tl.on { border-color: var(--accent); background: #16233c; } .tl.on .tv { color: var(--accent); }
+  .tl.junk { border-color: var(--bad); background: rgba(248,113,113,.07); } .tl.junk .tv { color: var(--bad); }
+  .tl.good4 { border-color: var(--ok); background: rgba(74,222,128,.07); } .tl.good4 .tv { color: var(--ok); }
+  .tl.warn4 { border-color: var(--warn); background: rgba(251,191,36,.08); } .tl.warn4 .tv { color: var(--warn); }
+  .tl.dim { opacity: .3; }
+
+  /* A metric with a threshold: value against a line. */
+  .kri { display: flex; flex-direction: column; gap: 7px; margin-bottom: 14px; }
+  .k {
+    border: 1px solid var(--line); border-radius: 9px; background: var(--bg-raise);
+    padding: 9px 12px; transition: all .3s var(--ease);
+  }
+  .k .kh { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  .k .kn { font-size: .74rem; color: var(--text-2); font-weight: 550; }
+  .k .kv { margin-left: auto; font: 700 .74rem var(--mono); color: var(--text-3); }
+  .k .kbar { position: relative; height: 13px; margin-top: 8px; border-radius: 4px; background: var(--bg); overflow: hidden; }
+  .k .kfill { position: absolute; inset: 0 auto 0 0; width: 0; background: linear-gradient(90deg, rgba(74,222,128,.35), rgba(74,222,128,.7)); transition: width .55s var(--ease); }
+  .k .kfill.over { background: linear-gradient(90deg, rgba(251,191,36,.35), rgba(251,191,36,.8)); }
+  .k .kfill.bust { background: linear-gradient(90deg, rgba(248,113,113,.35), rgba(248,113,113,.85)); }
+  .k .kthr { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--warn); }
+  .k .kown { font-family: var(--mono); font-size: .59rem; color: var(--text-3); margin-top: 5px; }
+  .k.on { border-color: var(--accent); background: #16233c; }
+  .k.breach { border-color: var(--bad); }
+  .k.ok5 { border-color: var(--ok); }
+  .k.dim { opacity: .32; }
+
+  .stage.m-tiles .kri, .stage.m-kri .tiles { display: none; }
+
+  .note {
+    font-family: var(--mono); font-size: .69rem; color: var(--text-2);
+    border-top: 1px solid var(--line); padding-top: 10px; line-height: 1.7; min-height: 3.4em;
+  }
+  .note b { color: var(--accent); font-weight: 600; }
+  .note .w { color: var(--warn); } .note .g { color: var(--ok); } .note .r { color: var(--bad); }
+
+  @media (max-width: 760px) {
+    .tiles { grid-template-columns: repeat(2, 1fr); }
+    .tl .tsub { min-height: 0; }
+    .k .kv { margin-left: 0; width: 100%; }
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar"><div class="topbar-in">
+  <a class="brand" href="index.html">← Security Concepts</a>
+  <div class="spacer"></div>
+  <nav></nav>
+</div></div>
+
+<div class="wrap">
+
+<header class="page">
+  <div class="eyebrow" data-eyebrow></div>
+  <h1>Metrics, KRIs and maturity</h1>
+  <p class="lede">
+    Most security dashboards report volume, because volume is easy to collect. Blocked attacks, tickets
+    closed, emails quarantined, training completed. None of it answers the question a board is actually
+    asking, which is whether the controls we paid for are working and whether we are getting better or
+    worse.
+  </p>
+</header>
+
+<div class="analogy">
+  <span class="tag">The analogy</span>
+  <p>
+    <strong>A car dashboard that reports how many times the airbag did not go off.</strong>
+  </p>
+  <p>
+    It is a real number, it is easy to measure, and it goes up reliably. It also tells you nothing —
+    because it moves with how much you drive, not with how safe you are. A busy week produces a bigger
+    number and an identical car.
+  </p>
+  <p>
+    What a real dashboard shows is different in kind. Fuel remaining, which is a <strong>state</strong> you
+    act on. Engine temperature with a red zone, which is a <strong>threshold</strong> that means something
+    specific. A warning light that says <em>brake pads worn</em>, which is a
+    <strong>leading indicator</strong> — it tells you about a failure that has not happened yet, which is
+    the only kind of warning worth having.
+  </p>
+  <p>
+    Security dashboards are overwhelmingly full of airbag counts. The blocked-attack number goes up, and
+    nobody can say whether that means the perimeter is working harder or the attackers are trying harder or
+    a scanner started running — because the metric cannot distinguish those cases. The useful equivalents
+    are coverage, latency and drift: how much of the estate a control actually reaches, how long it takes
+    us to notice things, and how far live state has moved from what we said it would be.
+  </p>
+</div>
+
+<div class="stage-wrap">
+  <div class="scenarios" id="scenarios">
+    <button class="sc on" data-s="0">The dashboard nobody uses</button>
+    <button class="sc" data-s="1">Same question, answered properly</button>
+    <button class="sc" data-s="2">A KRI that actually fires</button>
+  </div>
+
+  <div class="stage m-tiles" id="stage">
+    <div class="tiles" id="tiles">
+      <div class="tl"><div class="tk">Tile 1</div><div class="tv">—</div><div class="tsub"></div></div>
+      <div class="tl"><div class="tk">Tile 2</div><div class="tv">—</div><div class="tsub"></div></div>
+      <div class="tl"><div class="tk">Tile 3</div><div class="tv">—</div><div class="tsub"></div></div>
+      <div class="tl"><div class="tk">Tile 4</div><div class="tv">—</div><div class="tsub"></div></div>
+      <div class="tl"><div class="tk">Tile 5</div><div class="tv">—</div><div class="tsub"></div></div>
+      <div class="tl"><div class="tk">Tile 6</div><div class="tv">—</div><div class="tsub"></div></div>
+    </div>
+
+    <div class="kri" id="kri">
+      <div class="k">
+        <div class="kh"><span class="kn">MFA coverage on privileged accounts</span><span class="kv">—</span></div>
+        <div class="kbar"><div class="kfill"></div><div class="kthr" style="left:100%"></div></div>
+        <div class="kown"></div>
+      </div>
+      <div class="k">
+        <div class="kh"><span class="kn">Critical assets outside the logging pipeline</span><span class="kv">—</span></div>
+        <div class="kbar"><div class="kfill"></div><div class="kthr" style="left:100%"></div></div>
+        <div class="kown"></div>
+      </div>
+      <div class="k">
+        <div class="kh"><span class="kn">Exceptions open beyond expiry</span><span class="kv">—</span></div>
+        <div class="kbar"><div class="kfill"></div><div class="kthr" style="left:100%"></div></div>
+        <div class="kown"></div>
+      </div>
+    </div>
+
+    <div class="note" id="note"></div>
+  </div>
+
+  <div class="controls">
+    <button class="btn primary" id="bPlay">Play</button>
+    <button class="btn" id="bPrev">Back</button>
+    <button class="btn" id="bNext">Step</button>
+    <button class="btn" id="bReset">Reset</button>
+    <div class="dots" id="dots"></div>
+  </div>
+
+  <div class="caption">
+    <div class="step-title" id="stepTitle">Ready</div>
+    <div class="step-body" id="stepBody"></div>
+  </div>
+</div>
+
+<h2>What is actually happening</h2>
+
+<p>
+  The vocabulary gets used loosely, and the distinction is worth holding because it changes what you do
+  with the number.
+</p>
+
+<table>
+  <thead><tr><th>Type</th><th>Answers</th><th>Example</th><th>What you do with it</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><strong>Metric</strong></td>
+      <td>"What is the value?"</td>
+      <td>Mean time to detect: 4.2 hours</td>
+      <td>Observe. Alone it is neutral — it needs context to mean anything.</td>
+    </tr>
+    <tr>
+      <td><strong>KPI</strong></td>
+      <td>"Are we performing as intended?"</td>
+      <td>92% of new services built on an approved pattern, target 90%</td>
+      <td>Report. It has a target, so it can be met or missed.</td>
+    </tr>
+    <tr>
+      <td><strong>KRI</strong></td>
+      <td>"Is our risk rising?"</td>
+      <td>Privileged accounts without MFA: 3, threshold 0</td>
+      <td><strong>Act.</strong> A KRI has a threshold that triggers a defined response — otherwise it is just a metric.</td>
+    </tr>
+    <tr>
+      <td><strong>Maturity score</strong></td>
+      <td>"How capable is our practice?"</td>
+      <td>Identity management: level 3 of 5</td>
+      <td>Plan. Useful for direction and comparison over time, poor for operational decisions.</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout info">
+  <span class="t">The difference that matters most</span>
+  <p>
+    <strong>A KRI without a threshold and a named response is not a KRI.</strong> It is a number on a
+    slide. The threshold is what converts observation into action, and the named response is what stops
+    the conversation being "that looks bad" every month for a year.
+  </p>
+  <p>
+    This is the same structure as an <a href="arch-governance.html">exception with an expiry</a>: the value
+    is not in recording the state, it is in having decided in advance what happens when the state crosses a
+    line. Deciding on the day reliably produces the weakest available option.
+  </p>
+</div>
+
+<h3>Why volume metrics survive despite being useless</h3>
+
+<p>
+  They are easy to collect, they always go up, and they make the function look busy. The problem is they
+  measure activity rather than outcome, and activity is not the thing anyone is buying.
+</p>
+
+<table>
+  <thead><tr><th>Popular metric</th><th>Why it fails</th><th>Replace with</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>Attacks blocked</td>
+      <td>Moves with attacker behaviour and scanner noise, not with your posture. It cannot go badly, so it carries no information.</td>
+      <td>Control coverage: what proportion of the estate the control actually reaches.</td>
+    </tr>
+    <tr>
+      <td>Vulnerabilities found</td>
+      <td>Rises when you scan more, which means improving your scanning looks like getting worse.</td>
+      <td>Time-to-remediate by severity, and the age of the oldest unremediated critical.</td>
+    </tr>
+    <tr>
+      <td>Phishing emails quarantined</td>
+      <td>A function of how much mail you receive.</td>
+      <td>Proportion of privileged users on phishing-resistant factors.</td>
+    </tr>
+    <tr>
+      <td>Training completion</td>
+      <td>Measures clicking, not behaviour. Reliably reaches 98% and reliably predicts nothing.</td>
+      <td>Report rate on simulated phishing — engagement, not attendance.</td>
+    </tr>
+    <tr>
+      <td>Tickets closed</td>
+      <td>Rewards volume and penalises fixing root causes, because a fixed root cause stops producing tickets.</td>
+      <td>Repeat-issue rate, and the proportion of findings closed by a systemic change rather than individually.</td>
+    </tr>
+    <tr>
+      <td>Number of policies published</td>
+      <td>Rewards writing documents. Forty policies nobody follows scores higher than eight that are enforced.</td>
+      <td>Conformance rate against the standards that carry the mechanism.</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout bad">
+  <span class="t">Any metric that cannot deliver bad news is decoration</span>
+  <p>
+    Apply this test to every tile on a dashboard: <strong>what value of this number would cause us to do
+    something differently?</strong> If there is no such value, the metric is decoration — it exists to
+    demonstrate activity, and it will never trigger a decision.
+  </p>
+  <p>
+    "Attacks blocked: 4.2 million" fails immediately. There is no number that would prompt an action,
+    because the metric has no relationship to any decision you control. "Critical assets not sending logs:
+    14" passes, because zero is the only acceptable value and 14 tells you exactly what to do.
+  </p>
+</div>
+
+<h3>The three families that are worth measuring</h3>
+
+<p>
+  Almost every genuinely useful security metric is one of these, and framing them this way is a compact
+  way to sound like you have built a reporting pack rather than inherited one.
+</p>
+
+<table>
+  <thead><tr><th>Family</th><th>The question</th><th>Examples</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><strong>Coverage</strong></td>
+      <td>Does the control actually reach everything it is supposed to?</td>
+      <td>MFA on privileged accounts · assets in the logging pipeline · endpoints with working EDR · repositories with secret scanning · services behind the WAF</td>
+    </tr>
+    <tr>
+      <td><strong>Latency</strong></td>
+      <td>How long do things take, especially things where time is the loss?</td>
+      <td>Time to detect · time to contain · time to patch a critical · time to revoke access for a leaver · time from finding to fix</td>
+    </tr>
+    <tr>
+      <td><strong>Drift</strong></td>
+      <td>How far has reality moved from what we said?</td>
+      <td>Resources deviating from the <a href="patterns.html">pattern</a> they claim · exceptions past expiry · configuration changed outside the pipeline · accounts above their entitlement</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout ok">
+  <span class="t">Coverage is the one that finds real problems</span>
+  <p>
+    Almost every serious incident involves something the control did not reach: the server nobody
+    onboarded, the account outside the identity provider, the repository without scanning, the subsidiary
+    on its own tenant. Coverage metrics find those before an attacker does, and they are the metric family
+    most often missing.
+  </p>
+  <p>
+    They are also the honest ones, because a coverage metric has a denominator — and arguing about the
+    denominator is itself productive. "MFA coverage is 100%" collapses the moment someone asks
+    "of what?", and that question surfaces the asset inventory problem which was the real issue.
+  </p>
+</div>
+
+<h3>Building a metric that survives contact with a board</h3>
+
+<table>
+  <thead><tr><th>Element</th><th>Why it is required</th></tr></thead>
+  <tbody>
+    <tr><td><strong>A question it answers</strong></td><td>Write the question first. If you cannot state which decision this informs, stop — you are about to build a tile nobody reads.</td></tr>
+    <tr><td><strong>An honest denominator</strong></td><td>Coverage of what? Sourced from an inventory you trust, with the unknowns reported as a number rather than excluded.</td></tr>
+    <tr><td><strong>A threshold</strong></td><td>The value that triggers a response. Set before you first measure, so the data cannot influence where you put the line.</td></tr>
+    <tr><td><strong>A named owner</strong></td><td>Someone accountable for the number, not for collecting it. Different people.</td></tr>
+    <tr><td><strong>A defined response</strong></td><td>What happens when the threshold is crossed — agreed in advance, and proportionate.</td></tr>
+    <tr><td><strong>Automated collection</strong></td><td>A metric assembled by hand each month will be late, then approximate, then abandoned. This is the same argument as evidence-as-a-by-product in <a href="control-frameworks.html">control frameworks</a>.</td></tr>
+    <tr><td><strong>A trend, not a point</strong></td><td>One value is noise. Direction is the signal, and it is what a board actually asks about.</td></tr>
+  </tbody>
+</table>
+
+<div class="callout warn">
+  <span class="t">Set the threshold before you look at the data</span>
+  <p>
+    If you measure first and then choose the threshold, you will choose one the current number passes.
+    Everyone does this, mostly without noticing, and it produces a dashboard that is green by
+    construction.
+  </p>
+  <p>
+    Deciding "privileged accounts without MFA: threshold zero" before measuring means discovering
+    fourteen is a finding. Deciding afterwards means the threshold becomes fifteen and the tile is green.
+    Same data, opposite outcome — and the second version is how organisations end up genuinely surprised
+    by their own incidents.
+  </p>
+</div>
+
+<h3>Reporting to different audiences</h3>
+
+<p>
+  The same underlying data, at three altitudes. Sending the wrong altitude upward is the most common
+  reason security reporting gets ignored.
+</p>
+
+<table>
+  <thead><tr><th>Audience</th><th>Wants to know</th><th>Give them</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><strong>Engineering teams</strong></td>
+      <td>What do I need to fix, and is it mine?</td>
+      <td>Specific findings, in their tooling, attributed to their service. Never a PDF.</td>
+    </tr>
+    <tr>
+      <td><strong>Security leadership</strong></td>
+      <td>Where is the programme working and where is it stalled?</td>
+      <td>Coverage, latency and drift by domain, with trend and a small number of thresholds breached.</td>
+    </tr>
+    <tr>
+      <td><strong>Executive / board</strong></td>
+      <td>Are we within appetite, is it improving, and what does more money buy?</td>
+      <td>Exposure against <a href="risk.html">appetite</a>, direction of travel, and the two or three decisions you need from them. Three or four numbers, not thirty.</td>
+    </tr>
+    <tr>
+      <td><strong>Regulator or auditor</strong></td>
+      <td>Can you evidence the control operated over the period?</td>
+      <td>The same data with history and provenance. Increasingly a prescribed submission on a cadence.</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout info">
+  <span class="t">Metrics are becoming a regulated deliverable</span>
+  <p>
+    This is worth knowing because it is recent and specific. The RBI's 2026 framework for banks has a
+    metrics section, requiring cybersecurity metrics to be defined and reported to committees on a
+    cadence. SEBI's framework goes further for the top tiers, requiring a scored
+    <strong>Cyber Capability Index</strong> assessed periodically and submitted.
+  </p>
+  <p>
+    So "what do we measure and who sees it" is no longer purely an internal management choice in Indian
+    financial services — it is partly prescribed. If you are interviewing in that sector, knowing that
+    metrics and maturity scoring have become supervisory artefacts is a strong, current detail. See
+    <a href="regulatory.html">regulation as a design constraint</a>.
+  </p>
+</div>
+
+<h3>Maturity models, honestly</h3>
+
+<p>
+  Maturity models score capability on a scale, typically one to five, per domain. They are genuinely
+  useful for two things and routinely misused for a third.
+</p>
+
+<table>
+  <thead><tr><th>Good for</th><th>Bad for</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>Communicating direction — "we are level 2 on identity and want level 4 by next year" is a sentence a board can act on.</td>
+      <td>Operational decisions. A level-3 score does not tell you what to fix on Monday.</td>
+    </tr>
+    <tr>
+      <td>Comparing over time, if the assessment method is held constant.</td>
+      <td>Comparing organisations. Scoring is judgement-based and self-assessment inflates.</td>
+    </tr>
+    <tr>
+      <td>Structuring a conversation about what "better" would mean in a domain.</td>
+      <td>Being a target in itself. Chasing a level rewards documentation and process theatre over outcomes.</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout warn">
+  <span class="t">The trap: level 5 everywhere is the wrong goal</span>
+  <p>
+    Maturity is not free, and it is not uniformly valuable. Level 5 in a domain that does not carry much
+    risk is wasted money that could have gone to a level-2 domain that does. The right target is
+    <strong>differentiated by risk</strong>: high maturity where the exposure justifies it, deliberately
+    moderate elsewhere, and stated as a choice rather than a gap.
+  </p>
+  <p>
+    Saying "we chose to stay at level 2 on this because the exposure does not justify more, and here is the
+    exposure" is a much stronger position than a radar chart pushed outward everywhere. It also
+    inoculates you against the standard interview trap, which is asking what your target maturity is and
+    seeing whether you say "five".
+  </p>
+</div>
+
+<h3>How metrics get gamed</h3>
+
+<p>
+  Any metric with consequences attached will be optimised, and usually not in the way you intended. This
+  is not cynicism — it is a design constraint on the metric itself.
+</p>
+
+<table>
+  <thead><tr><th>Metric</th><th>How it gets gamed</th><th>Counter</th></tr></thead>
+  <tbody>
+    <tr><td>Time to remediate</td><td>Reclassify severity downward so the clock is longer, or close and reopen.</td><td>Track severity changes as their own metric, and measure age of oldest open rather than mean time.</td></tr>
+    <tr><td>Vulnerability count</td><td>Scan less, or narrow scope.</td><td>Report coverage alongside count. A falling count with falling coverage is a red flag, not a win.</td></tr>
+    <tr><td>Patch compliance</td><td>Exclude awkward systems from the denominator.</td><td>Report exclusions as a number, and require each to be an <a href="arch-governance.html">exception with an expiry</a>.</td></tr>
+    <tr><td>Incident count</td><td>Under-report, or classify as "events" rather than incidents.</td><td>Watch the ratio of incidents to near-misses. Very low incident counts with no near-miss reporting means detection or candour is missing.</td></tr>
+    <tr><td>Audit findings closed</td><td>Close with a documented process rather than a fixed control.</td><td>Sample-test closures independently. Closure is a claim, not a fact.</td></tr>
+    <tr><td>Maturity score</td><td>Self-assess generously.</td><td>Require evidence per level, and have someone outside the domain assess it.</td></tr>
+  </tbody>
+</table>
+
+<div class="callout ok">
+  <span class="t">The healthiest signal is a metric that got worse for a good reason</span>
+  <p>
+    If your critical-vulnerability count triples because you finally onboarded the subsidiary nobody was
+    scanning, that is progress being reported as regression. A reporting culture that can say so — and a
+    board that can hear it — is worth more than any individual number.
+  </p>
+  <p>
+    Conversely, a dashboard that has been entirely green for a year is not evidence of a secure
+    organisation. It is evidence of thresholds set after the data, denominators that exclude the hard
+    cases, or metrics that cannot deliver bad news. All three are common, and all three are the
+    <a href="arch-governance.html">rubber stamp</a> in numerical form.
+  </p>
+</div>
+
+<h2>The interview angle</h2>
+
+<div class="callout ok">
+  <span class="t">"What would you put on a security dashboard for the board?"</span>
+  <p>
+    "Three or four numbers, not thirty, and none of them volume. I would not report attacks blocked or
+    vulnerabilities found, because those move with attacker behaviour and with how hard we are looking —
+    they cannot deliver bad news, so they carry no information."
+  </p>
+  <p>
+    "I would report three families. <strong>Coverage</strong> — what proportion of the estate our key
+    controls actually reach, with an honest denominator and unknowns shown as a number. <strong>Latency</strong> —
+    time to detect and time to contain, because for a six-hour regulatory reporting obligation, detection
+    latency <em>is</em> the compliance position. And <strong>drift</strong> — exceptions past expiry and
+    resources deviating from the pattern they claim, because that tells me whether governance is real."
+  </p>
+  <p>
+    "Each with a threshold set before measuring, a named owner, and an agreed response when it is crossed —
+    otherwise it is a number on a slide. And I would frame the whole pack against risk appetite, so the
+    board's question 'are we within tolerance and is it improving' has a direct answer, along with the two
+    or three decisions I actually need from them."
+  </p>
+</div>
+
+<div class="callout info">
+  <span class="t">Likely follow-ups</span>
+  <p>
+    <em>"What is wrong with reporting blocked attacks?"</em> — There is no value of it that would change a
+    decision. It tracks attacker and scanner activity, not our posture, and it can never be bad news.
+  </p>
+  <p>
+    <em>"KPI versus KRI?"</em> — A KPI has a target and tells you whether you are performing. A KRI has a
+    threshold and a defined response, and tells you risk is rising. Without the threshold and the
+    response, it is neither.
+  </p>
+  <p>
+    <em>"Our dashboard has been green for a year. Good?"</em> — Probably not. Check whether thresholds
+    were set after the data, whether denominators exclude the awkward systems, and whether any metric is
+    capable of going red.
+  </p>
+  <p>
+    <em>"What is your target maturity?"</em> — Differentiated by risk, not five everywhere. High where
+    exposure justifies it, deliberately moderate elsewhere, and stated as a choice with the exposure
+    behind it.
+  </p>
+  <p>
+    <em>"How do you stop metrics being gamed?"</em> — Report coverage next to count, treat exclusions as
+    expiring exceptions, track severity reclassification as its own metric, and have someone outside the
+    domain sample-test closures.
+  </p>
+</div>
+
+<div class="prevnext" data-prevnext></div>
+
+<footer class="site">
+  Part of a security architecture study set. Figures in the animation are illustrative. Regulatory metrics
+  expectations are summarised — check the current instrument for your sector.
+</footer>
+
+</div>
+
+<script src="assets/app.js"></script>
+<script>
+const stageEl = document.getElementById('stage');
+const tlEls   = [...document.querySelectorAll('#tiles .tl')];
+const kEls    = [...document.querySelectorAll('#kri .k')];
+const noteEl  = document.getElementById('note');
+
+function mode(m) { stageEl.className = 'stage m-' + m; }
+function tile(i, opts) {
+  const el = tlEls[i];
+  if (!el) return;
+  const o = opts || {};
+  el.className = 'tl' + (o.cls ? ' ' + o.cls : '');
+  el.querySelector('.tk').textContent = o.k === undefined ? '—' : o.k;
+  el.querySelector('.tv').textContent = o.v === undefined ? '—' : o.v;
+  el.querySelector('.tsub').innerHTML = o.sub === undefined ? '' : o.sub;
+}
+function tiles(list) { tlEls.forEach((_, i) => tile(i, list[i])); }
+
+/* pct positions the bar; thr positions the threshold line. Both 0–100. */
+function kri(i, opts) {
+  const el = kEls[i];
+  if (!el) return;
+  const o = opts || {};
+  el.className = 'k' + (o.cls ? ' ' + o.cls : '');
+  el.querySelector('.kn').textContent = o.name === undefined ? el.querySelector('.kn').textContent : o.name;
+  el.querySelector('.kv').textContent = o.v === undefined ? '—' : o.v;
+  const fill = el.querySelector('.kfill');
+  fill.style.width = (o.pct === undefined ? 0 : o.pct) + '%';
+  fill.className = 'kfill' + (o.fill ? ' ' + o.fill : '');
+  el.querySelector('.kthr').style.left = (o.thr === undefined ? 100 : o.thr) + '%';
+  el.querySelector('.kown').innerHTML = o.own === undefined ? '' : o.own;
+}
+function kris(list) { kEls.forEach((_, i) => kri(i, list[i])); }
+function note(html) { noteEl.innerHTML = html; }
+
+function reset() {
+  tiles([{}, {}, {}, {}, {}, {}]);
+  kris([{}, {}, {}]);
+  note('');
+  mode('tiles');
+}
+
+/* ---- Scenario 0: the volume dashboard ---- */
+const JUNK = [
+  { title: 'The monthly security pack',
+    body: 'Six tiles, all real numbers, all easy to collect automatically. This dashboard exists in some form almost everywhere.',
+    apply: () => { mode('tiles'); tiles([
+      { k: 'Attacks blocked', v: '4.2M', sub: 'up 12% on last month' },
+      { k: 'Vulns found', v: '8,431', sub: 'across 1,200 hosts' },
+      { k: 'Phishing quarantined', v: '31,204', sub: 'up 8%' },
+      { k: 'Training completed', v: '98%', sub: 'target 95%' },
+      { k: 'Tickets closed', v: '1,847', sub: 'up 22%' },
+      { k: 'Policies published', v: '41', sub: '+3 this quarter' },
+    ]); note('<b>All true. All automated.</b> Now apply one test to each.'); } },
+  { title: 'The test: what value would change a decision?',
+    body: 'For every tile, ask what number would make us do something differently. If no such number exists, the tile is decoration — it demonstrates activity and cannot produce a decision.',
+    apply: () => { mode('tiles'); tiles([
+      { cls: 'on', k: 'Attacks blocked', v: '4.2M', sub: 'what number is bad?' },
+      { cls: 'on', k: 'Vulns found', v: '8,431', sub: 'what number is bad?' },
+      { cls: 'on', k: 'Phishing quarantined', v: '31,204', sub: 'what number is bad?' },
+      { cls: 'on', k: 'Training completed', v: '98%', sub: 'what number is bad?' },
+      { cls: 'on', k: 'Tickets closed', v: '1,847', sub: 'what number is bad?' },
+      { cls: 'on', k: 'Policies published', v: '41', sub: 'what number is bad?' },
+    ]); note('<b>What value of this would cause us to act?</b>'); } },
+  { title: 'Four of them cannot deliver bad news at all',
+    body: 'Blocked attacks and quarantined phishing track attacker volume. Tickets closed and policies published reward activity. None can go badly, so none carries information.',
+    apply: () => { mode('tiles'); tiles([
+      { cls: 'junk', k: 'Attacks blocked', v: '4.2M', sub: 'tracks attackers,<br>not us' },
+      { cls: 'on', k: 'Vulns found', v: '8,431', sub: '?' },
+      { cls: 'junk', k: 'Phishing quarantined', v: '31,204', sub: 'tracks mail volume' },
+      { cls: 'on', k: 'Training completed', v: '98%', sub: '?' },
+      { cls: 'junk', k: 'Tickets closed', v: '1,847', sub: 'rewards volume,<br>punishes root fixes' },
+      { cls: 'junk', k: 'Policies published', v: '41', sub: 'rewards writing' },
+    ]); note('<span class="r">Four tiles that can never be bad news.</span>'); } },
+  { title: 'One is actively perverse',
+    body: 'Vulnerabilities found rises when you scan better. So improving your scanning coverage makes the dashboard look worse, which creates a quiet incentive not to look — the opposite of what you want.',
+    apply: () => { mode('tiles'); tiles([
+      { cls: 'junk', k: 'Attacks blocked', v: '4.2M', sub: 'tracks attackers' },
+      { cls: 'junk', k: 'Vulns found', v: '8,431', sub: 'scanning more<br>looks like worse' },
+      { cls: 'junk', k: 'Phishing quarantined', v: '31,204', sub: 'tracks mail volume' },
+      { cls: 'on', k: 'Training completed', v: '98%', sub: '?' },
+      { cls: 'junk', k: 'Tickets closed', v: '1,847', sub: 'rewards volume' },
+      { cls: 'junk', k: 'Policies published', v: '41', sub: 'rewards writing' },
+    ]); note('<span class="r">A metric that punishes you for looking harder.</span>'); } },
+  { title: 'And one measures clicking',
+    body: '98% training completion, reliably, every year, in organisations that then get phished successfully. It measures attendance, not behaviour — and it always reaches target, which is the tell.',
+    apply: () => { mode('tiles'); tiles([
+      { cls: 'junk', k: 'Attacks blocked', v: '4.2M', sub: 'tracks attackers' },
+      { cls: 'junk', k: 'Vulns found', v: '8,431', sub: 'perverse incentive' },
+      { cls: 'junk', k: 'Phishing quarantined', v: '31,204', sub: 'tracks mail volume' },
+      { cls: 'junk', k: 'Training completed', v: '98%', sub: 'measures clicking,<br>not behaviour' },
+      { cls: 'junk', k: 'Tickets closed', v: '1,847', sub: 'rewards volume' },
+      { cls: 'junk', k: 'Policies published', v: '41', sub: 'rewards writing' },
+    ]); note('<span class="r">Six tiles, zero decisions. Green by construction.</span>'); } },
+  { title: 'The board asked something else entirely',
+    body: 'They wanted to know whether the controls we funded are working, whether we are getting better, and what more money buys. Not one tile addresses any of those.',
+    apply: () => { mode('tiles'); tiles([
+      { cls: 'dim', k: 'Attacks blocked', v: '4.2M', sub: '' },
+      { cls: 'dim', k: 'Vulns found', v: '8,431', sub: '' },
+      { cls: 'dim', k: 'Phishing quarantined', v: '31,204', sub: '' },
+      { cls: 'dim', k: 'Training completed', v: '98%', sub: '' },
+      { cls: 'dim', k: 'Tickets closed', v: '1,847', sub: '' },
+      { cls: 'dim', k: 'Policies published', v: '41', sub: '' },
+    ]); note('<b>Are the controls working · are we improving · what does spend buy?</b>'); } },
+];
+
+/* ---- Scenario 1: coverage, latency, drift ---- */
+const BETTER = [
+  { title: 'Rebuild it around three families',
+    body: 'Coverage, latency and drift. Almost every genuinely useful security metric is one of these, and each one is capable of being bad news.',
+    apply: () => { mode('tiles'); tiles([
+      { cls: 'on', k: 'Coverage', v: '—', sub: 'does the control<br>reach everything?' },
+      { cls: 'on', k: 'Latency', v: '—', sub: 'how long do<br>things take?' },
+      { cls: 'on', k: 'Drift', v: '—', sub: 'has reality moved<br>from the design?' },
+      { cls: 'dim' }, { cls: 'dim' }, { cls: 'dim' },
+    ]); note('<b>Coverage · latency · drift.</b>'); } },
+  { title: 'Coverage, with an honest denominator',
+    body: 'MFA on 94% of privileged accounts. The interesting part is not the 94% — it is that 210 assets are not in the inventory at all, so they are outside the denominator and outside every other control too.',
+    apply: () => { mode('tiles'); tiles([
+      { cls: 'warn4', k: 'MFA on privileged', v: '94%', sub: 'of 1,340 known' },
+      { cls: 'junk', k: 'Assets not inventoried', v: '210', sub: 'outside every<br>coverage metric' },
+      { cls: 'warn4', k: 'Critical assets logging', v: '88%', sub: '14 critical missing' },
+      { cls: 'dim' }, { cls: 'dim' }, { cls: 'dim' },
+    ]); note('<span class="w">The unknowns are the finding. Report them as a number.</span>'); } },
+  { title: 'Latency, tied to an obligation',
+    body: 'Mean time to detect 4.2 hours against a six-hour regulatory reporting window. This is not a performance metric — it is the compliance position, and it is the number that makes the obligation meetable or not.',
+    apply: () => { mode('tiles'); tiles([
+      { cls: 'warn4', k: 'MFA on privileged', v: '94%', sub: 'of 1,340 known' },
+      { cls: 'junk', k: 'Assets not inventoried', v: '210', sub: 'outside coverage' },
+      { cls: 'warn4', k: 'Critical assets logging', v: '88%', sub: '14 missing' },
+      { cls: 'warn4', k: 'Mean time to detect', v: '4.2h', sub: 'vs 6h reporting<br>obligation' },
+      { cls: 'good4', k: 'Time to contain', v: '1.8h', sub: 'improving' },
+      { cls: 'dim' },
+    ]); note('<b>Detection latency IS the compliance position.</b>'); } },
+  { title: 'Drift, which tells you whether governance is real',
+    body: 'Nine exceptions past their expiry, and 6% of production deviating from the pattern it claims to follow. These two numbers say more about whether the control environment is genuine than any control metric.',
+    apply: () => { mode('tiles'); tiles([
+      { cls: 'warn4', k: 'MFA on privileged', v: '94%', sub: 'of 1,340 known' },
+      { cls: 'junk', k: 'Assets not inventoried', v: '210', sub: 'outside coverage' },
+      { cls: 'warn4', k: 'Critical assets logging', v: '88%', sub: '14 missing' },
+      { cls: 'warn4', k: 'Mean time to detect', v: '4.2h', sub: 'vs 6h obligation' },
+      { cls: 'good4', k: 'Time to contain', v: '1.8h', sub: 'improving' },
+      { cls: 'junk', k: 'Exceptions past expiry', v: '9', sub: '6% of prod off-pattern' },
+    ]); note('<span class="r">Nine expired exceptions = policy amended by accident.</span>'); } },
+  { title: 'Every one of these can be bad news',
+    body: 'Which is the point. Four are amber or red on the first honest measurement, and each one names a specific action. Compare that to six green tiles that name nothing.',
+    apply: () => { mode('tiles'); tiles([
+      { cls: 'warn4', k: 'MFA on privileged', v: '94%', sub: '→ 80 accounts to fix' },
+      { cls: 'junk', k: 'Assets not inventoried', v: '210', sub: '→ discovery project' },
+      { cls: 'warn4', k: 'Critical assets logging', v: '88%', sub: '→ onboard 14' },
+      { cls: 'warn4', k: 'Mean time to detect', v: '4.2h', sub: '→ tune, or miss the<br>6h window' },
+      { cls: 'good4', k: 'Time to contain', v: '1.8h', sub: '→ holding' },
+      { cls: 'junk', k: 'Exceptions past expiry', v: '9', sub: '→ escalate all 9' },
+    ]); note('<span class="g">Six metrics, six named actions.</span>'); } },
+  { title: 'For the board, compress to three and a direction',
+    body: 'Exposure against appetite, direction of travel, and the decisions you need from them. The detail above is for security leadership and engineering — sending it upward is why security reporting gets ignored.',
+    apply: () => { mode('tiles'); tiles([
+      { cls: 'good4', k: 'Exposure vs appetite', v: '78%', sub: 'within tolerance,<br>improving' },
+      { cls: 'warn4', k: 'Largest single gap', v: '210 assets', sub: 'unknown estate —<br>funding decision' },
+      { cls: 'warn4', k: 'Regulatory readiness', v: '4.2h / 6h', sub: 'meetable, thin margin' },
+      { cls: 'dim' }, { cls: 'dim' }, { cls: 'dim' },
+    ]); note('<span class="g">Three numbers · one direction · two decisions requested.</span>'); } },
+];
+
+/* ---- Scenario 2: the KRI firing ---- */
+const FIRE = [
+  { title: 'Three KRIs, thresholds set before measuring',
+    body: 'This ordering matters more than it sounds. Set the threshold first and fourteen is a finding; set it afterwards and the threshold becomes fifteen.',
+    apply: () => { mode('kri'); kris([
+      { cls: 'on', v: 'threshold: 0', pct: 0, thr: 8, own: 'owner: Head of IAM · response: revoke or exception within 5 days' },
+      { cls: 'on', v: 'threshold: 0', pct: 0, thr: 8, own: 'owner: Head of Platform · response: onboard within 10 days' },
+      { cls: 'on', v: 'threshold: 0', pct: 0, thr: 8, own: 'owner: CISO · response: escalate to risk committee' },
+    ]); note('<b>Threshold · owner · response.</b> All agreed before the first measurement.'); } },
+  { title: 'First honest measurement',
+    body: 'Fourteen privileged accounts without MFA, eleven critical assets outside logging, four exceptions past expiry. All three thresholds breached immediately, which is normal and is not a failure of the metric.',
+    apply: () => { mode('kri'); kris([
+      { cls: 'breach', v: '14 accounts', pct: 62, thr: 8, fill: 'bust', own: 'owner: Head of IAM · BREACHED' },
+      { cls: 'breach', v: '11 assets', pct: 48, thr: 8, fill: 'bust', own: 'owner: Head of Platform · BREACHED' },
+      { cls: 'breach', v: '4 exceptions', pct: 26, thr: 8, fill: 'bust', own: 'owner: CISO · BREACHED' },
+    ]); note('<span class="r">Three breaches on day one. This is the metric working.</span>'); } },
+  { title: 'The response was pre-agreed, so nothing is negotiated now',
+    body: 'Each breach triggers a defined action with a named owner. No meeting about whether it is serious, no debate about who should look at it — that conversation happened when the threshold was set.',
+    apply: () => { mode('kri'); kris([
+      { cls: 'breach', v: '14 → 3', pct: 14, thr: 8, fill: 'over', own: '11 revoked · 3 with 30-day exceptions' },
+      { cls: 'breach', v: '11 → 2', pct: 9, thr: 8, fill: 'over', own: '9 onboarded · 2 need agent work' },
+      { cls: 'breach', v: '4 exceptions', pct: 26, thr: 8, fill: 'bust', own: 'escalated to risk committee' },
+    ]); note('<span class="w">Two nearly closed. The third needs a decision, not effort.</span>'); } },
+  { title: 'The residual three become exceptions, not silence',
+    body: 'Three accounts genuinely cannot take MFA yet — a legacy batch integration. So they become time-boxed exceptions with compensating controls, which moves them from an invisible gap to a dated, owned record.',
+    apply: () => { mode('kri'); kris([
+      { cls: 'ok5', v: '0 unmanaged', pct: 5, thr: 8, own: '3 under exception · expiry 30 days · compensating: IP restriction + alerting' },
+      { cls: 'ok5', v: '0 unmanaged', pct: 4, thr: 8, own: '2 under exception · expiry 45 days' },
+      { cls: 'breach', v: '9 exceptions', pct: 44, thr: 8, fill: 'bust', own: 'up from 4 — because we just created 5' },
+    ]); note('<span class="w">Closing two KRIs pushed the third up. That is honest accounting.</span>'); } },
+  { title: 'And that third metric is now the one that matters',
+    body: 'Exception count rose because we converted hidden gaps into recorded ones. The number got worse and the organisation got safer — which is exactly the case a reporting culture has to be able to explain.',
+    apply: () => { mode('kri'); kris([
+      { cls: 'ok5', v: '0 unmanaged', pct: 5, thr: 8, own: 'all under dated exception' },
+      { cls: 'ok5', v: '0 unmanaged', pct: 4, thr: 8, own: 'all under dated exception' },
+      { cls: 'on', v: '9, all dated', pct: 44, thr: 8, fill: 'over', own: 'was 4 hidden gaps + 5 new records · none past expiry' },
+    ]); note('<span class="g">Worse number, better posture. Say so out loud.</span>'); } },
+  { title: 'What the trend shows next quarter',
+    body: 'Exceptions expire and close as remediation lands. Because behaviour at expiry was decided in advance, they close by themselves rather than needing someone to chase. The dashboard is green because the state changed, not because the threshold moved.',
+    apply: () => { mode('kri'); kris([
+      { cls: 'ok5', v: '0', pct: 2, thr: 8, fill: '', own: 'exceptions expired and closed' },
+      { cls: 'ok5', v: '0', pct: 2, thr: 8, fill: '', own: 'agent work completed' },
+      { cls: 'ok5', v: '2, both dated', pct: 10, thr: 8, fill: '', own: 'down from 9 · none past expiry' },
+    ]); note('<span class="g">Green because reality moved, not because the line did.</span>'); } },
+];
+
+const SETS = [JUNK, BETTER, FIRE];
+const stepper = new Stepper({ steps: SETS[0], reset, delay: 3200 });
+
+document.querySelectorAll('#scenarios .sc').forEach((b) => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('#scenarios .sc').forEach((x) => x.classList.remove('on'));
+    b.classList.add('on');
+    stepper.load(SETS[+b.dataset.s]);
+  });
+});
+</script>
+</body>
+</html>

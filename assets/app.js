@@ -143,6 +143,13 @@ const CONCEPTS = [
   { f: 'k8s-admission.html',   s: 'K8s admission',     t: 'Kubernetes admission control',     g: 'Platform' },
   { f: 'pipeline.html',        s: 'Pipeline security', t: 'Pipeline security and policy-as-code', g: 'DevSecOps' },
   { f: 'sabsa-togaf.html',     s: 'SABSA and TOGAF',   t: 'SABSA and TOGAF',                  g: 'Frameworks' },
+  { f: 'patterns.html',        s: 'Patterns',          t: 'Reference architectures and patterns', g: 'Governance' },
+  { f: 'arch-governance.html', s: 'Design authority',  t: 'Architecture governance',          g: 'Governance' },
+  { f: 'risk.html',            s: 'Risk',              t: 'Risk: assess, treat, accept, own', g: 'Governance' },
+  { f: 'control-frameworks.html', s: 'Control frameworks', t: 'Control frameworks and crosswalks', g: 'Assurance' },
+  { f: 'regulatory.html',      s: 'Regulatory drivers', t: 'Regulation as a design constraint', g: 'Assurance' },
+  { f: 'third-party-risk.html', s: 'Third-party risk', t: 'Third-party and concentration risk', g: 'Assurance' },
+  { f: 'metrics.html',         s: 'Metrics',           t: 'Metrics, KRIs and maturity',       g: 'Assurance' },
   { f: 'mcp-agent-auth.html',  s: 'AI agent auth',     t: 'AI agent authorisation',           g: 'Emerging' },
 ];
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Security architect interviews — STAR, and 78 questions to practise</title>
+<title>Security architect interviews — STAR, and 114 questions to practise</title>
 <meta name="description" content="How a product-company security architect loop differs from a consulting one, how to build STAR stories that land with a product panel, and 78 practice questions across architecture judgement, system design, behavioural, domain depth, and network and cloud depth.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="assets/style.css">
@@ -43,7 +43,7 @@
   <h1>Interviewing as a security architect</h1>
   <p class="lede">
     Two loops that look similar and test opposite things, a way of building stories that survives
-    follow-up questions, and <span id="qTotal">78</span> questions to practise out loud.
+    follow-up questions, and <span id="qTotal">114</span> questions to practise out loud.
   </p>
 </header>
 
@@ -335,6 +335,84 @@ const ROUNDS = [
        "Route table, not cable. A transit gateway to an inspection VPC, or a managed firewall as the route target — and price the cross-VPC data transfer."],
       ["Cloud — What do flow logs not tell you?",
        "Payload, anything inside an encrypted session, and traffic that never crosses an ENI boundary."],
+    ],
+  },
+  {
+    id: "f", tab: "F · Governance", title: "Governance, risk and assurance",
+    blurb: "The round that decides whether you read as an architect or a senior engineer, and the one most technically strong candidates lose. Patterns and reference architectures appear in more job descriptions than any specific technology, and this is where the interviewer finds out whether you can carry a decision rather than implement one. Answer at the altitude of trade-offs, residual risk and named owners. Each of these has an animated walkthrough on this site.",
+    qs: [
+      ["Patterns — Tell me about a reference architecture or pattern you have authored.",
+       "Near-unavoidable, and vagueness is fatal. Recurring problem, how often it arose, what you chose and what you rejected, the residual risk and who owned it, and how you know it was used. See <a href='patterns.html'>patterns</a>."],
+      ["Patterns — How is a pattern different from a reference architecture?",
+       "A reference architecture is a destination; a pattern is a route. The pattern carries the decision, the trade-off, the applicability limit, the verification method and the residual-risk owner. A diagram carries none of those."],
+      ["Patterns — You publish a pattern and nobody uses it. What went wrong?",
+       "Adoption is a property of the pattern, not of the teams. Usually it is not in the path of work, or written so abstractly that no real decision is made. A module plus a conformance check beats a wiki page."],
+      ["Patterns — Five teams have deviated from the same pattern in the same direction. What now?",
+       "Change the pattern. Consistent deviation is design feedback, not a compliance problem."],
+      ["Governance — What is the difference between a policy and a standard?",
+       "The policy states the obligation and is technology-free; the standard names the mechanism. The test is who has to re-approve it when it changes. See <a href='arch-governance.html'>architecture governance</a>."],
+      ["Governance — How would you set up architecture governance somewhere that has none?",
+       "Not by starting a board. Write down the decisions already being made informally, turn the repeated ones into patterns, publish a triage rule, and start the exception register on day one."],
+      ["Governance — Teams keep bypassing design review. How do you fix the culture?",
+       "Check the arithmetic first. If capacity is six items a fortnight and twenty arrive, bypass is rational and no amount of culture work touches it. Add capacity, reduce arrivals, or accept the queue."],
+      ["Governance — Our board approves 98% of what it sees. Good or bad?",
+       "Bad, unless filtering happens before the meeting. You are producing evidence of control without control — the same shape as a shadowed firewall rule."],
+      ["Governance — An exception has been renewed four times. What do you do?",
+       "Stop calling it an exception. Either the policy is wrong or the remediation is unfunded, and both are decisions someone has been avoiding."],
+      ["Governance — What makes an exception legitimate?",
+       "Scope, compensating control, an expiry rather than a review date, a named accepter with authority, a funded plan, and behaviour at expiry decided in advance. Without an expiry it is a policy change made by accident."],
+      ["Governance — How does governance survive continuous delivery?",
+       "Gate becomes guardrail: approved modules, conformance in CI, admission control, exceptions as signed expiring records. Policy-as-code handles conformance, never judgement — so automate conformance and spend human review on judgement."],
+      ["Risk — Is \"unpatched servers\" a risk?",
+       "No, a condition. A risk needs an actor, an action, an asset and an effect. Also refuse any risk statement containing its own solution. See <a href='risk.html'>risk</a>."],
+      ["Risk — Three risks are all rated High. How do you decide which to fund?",
+       "You cannot, which is the point. Two Highs from different business units are not comparable and cannot be added. Decompose into frequency, success proportion and loss, as ranges."],
+      ["Risk — Isn't quantifying risk just making numbers up?",
+       "A range with a confidence level is a claim you can be wrong about, and therefore improve. \"High\" is not. It does not add certainty; it makes existing uncertainty explicit."],
+      ["Risk — We have cyber insurance, so the risk is transferred.",
+       "Financially and partially. It never transfers the outage, the regulator's interest or accountability, and it commonly excludes betterment, uninsurable fines and known-unpatched-CVE incidents."],
+      ["Risk — Who can accept a risk?",
+       "Someone with authority to carry the consequence, against a stated threshold, with an expiry. Then mention aggregation: thirty small acceptances on one dependency is one large risk nobody assessed."],
+      ["Risk — \"We have a low appetite for cyber risk.\" Useful?",
+       "No, because it is not testable and nobody has ever decided differently because of it. A usable statement names a threshold that tells an architect what to escalate without asking."],
+      ["Frameworks — We are ISO 27001 certified and a client wants SOC 2. How much work?",
+       "Control overlap is large; the difference is the form of assurance. ISO certifies a management system within your chosen scope; a Type II opines on operating effectiveness over a period. The gap is evidence continuity. See <a href='control-frameworks.html'>control frameworks</a>."],
+      ["Frameworks — Does ISO 27001 certification mean a supplier is secure?",
+       "No. Ask for the scope statement and the Statement of Applicability. The exclusions are the interesting part."],
+      ["Frameworks — What changed in NIST CSF 2.0?",
+       "GOVERN as a sixth function, lifting policy, roles, oversight, organisational context and supply chain risk out of Identify. Small, checkable, and plenty of candidates still say five."],
+      ["Frameworks — How would you map controls across four frameworks?",
+       "Start from your own control records and attach references, with a third column: satisfies fully, partially, or not. Without it a crosswalk reads as coverage while hiding gaps."],
+      ["Frameworks — Two frameworks give different review frequencies. What do you do?",
+       "Implement to the strictest applicable and record why. Implementing to the average fails both, which is exactly what makes it tempting."],
+      ["Regulation — A new regulation lands with a six-month deadline. Walk me through it.",
+       "Sort by shape: prescriptive numbers become NFRs in the backlog, outcome-based clauses need a documented position, structural ones escalate immediately because no project delivers a reporting line. See <a href='regulatory.html'>regulation as a design constraint</a>."],
+      ["Regulation — What changed in Indian banking cyber regulation recently?",
+       "RBI consolidated a decade of scattered guidance into one framework on 31 July 2026, effective immediately and repealing the 2016 framework: board IT Strategy Committee, CISO outside the IT reporting line, 24×7 CSOC, six-hour incident reporting."],
+      ["Regulation — Report incidents within six hours. What does that require?",
+       "Detection latency becomes a regulated parameter, materiality has to be pre-defined, on-call needs delegated authority to notify, and the channel itself needs rehearsing. The clock starts at detection, not at diagnosis."],
+      ["Regulation — Data must stay in India. What do you actually do?",
+       "Decide what local means for storage, processing, keys and operational access, then hunt the side channels: backup replication, vendor telemetry, crash dumps, third-party SDKs, offshore support reading production."],
+      ["Third party — We have two providers, so we are resilient.",
+       "Only if they share nothing — region, carrier, certificate authority, jurisdiction. The question is never how many suppliers but how many independent failure modes. See <a href='third-party-risk.html'>third-party risk</a>."],
+      ["Third party — How would you improve our third-party risk process?",
+       "Change what it measures. A long questionnaire tests whether they employ someone to answer questionnaires. Segment by what their failure does to you — and note that browser-delivered code and build-pipeline suppliers are assessed least and matter most."],
+      ["Third party — How do you handle fourth-party risk?",
+       "Flow-down, sub-processor transparency and direct assessment all depend on others cooperating. The fourth lever is yours: design so their failure degrades rather than stops you — cache, queue and replay, fail to read-only."],
+      ["Third party — What is in an exit plan, and why is it architectural?",
+       "A tested export at real volume, whatever rebuilds derived state, an abstraction boundary chosen at integration time, a contracted stand-still, and a rehearsal. Untested exit plans have unknown durations, exactly like untested DR."],
+      ["Metrics — What would you put on a security dashboard for the board?",
+       "Three or four numbers, none of them volume: coverage with an honest denominator, latency tied to the reporting obligation, and drift. Each with a pre-set threshold, an owner and an agreed response. See <a href='metrics.html'>metrics and KRIs</a>."],
+      ["Metrics — What is wrong with reporting blocked attacks?",
+       "No value of it would change a decision. It measures attacker activity, not your posture, and it can never be bad news. Vulnerabilities-found is worse: it punishes you for scanning better."],
+      ["Metrics — Our dashboard has been green for a year. Good?",
+       "Check whether thresholds were set after the data, whether denominators exclude the awkward systems, and whether any metric is capable of going red."],
+      ["Metrics — What is your target security maturity?",
+       "Not five. Differentiated by risk, stated as a choice with the exposure behind it. Level 5 in a low-risk domain is money that belonged to a level-2 domain that matters."],
+      ["SABSA — How do SABSA and TOGAF relate?",
+       "Layer by layer against the ADM phases, parallel from Phase A rather than security appearing at D. Then the mechanism: a business attribute with a number on it drives a topology. See <a href='sabsa-togaf.html'>SABSA and TOGAF</a>."],
+      ["SABSA — Have you run a full SABSA engagement?",
+       "Answer honestly; overclaiming collapses on the first request for a profile you built. Then show the thinking — measurable attributes, traceability from control back to attribute, and the six questions as a review checklist."],
     ],
   },
 ];

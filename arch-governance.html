@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Architecture governance — Security Concepts</title>
+<meta name="description" content="Policy, standard, pattern and procedure — who owns each, what a design authority is actually for, how to triage change into a permitted path, and how to write an exception that expires. Plus the two ways governance dies.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<style>
+  /* Incoming change requests, a triage point, three lanes, and counters.
+     The counters carry the argument: throughput is arithmetic, not culture. */
+  .qrow { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 13px; min-height: 26px; align-items: flex-start; }
+  .chip {
+    font-family: var(--mono); font-size: .62rem; color: var(--text-2);
+    border: 1px solid var(--line); border-radius: 5px;
+    padding: 3px 7px; background: var(--bg-raise);
+    transition: all .28s var(--ease); white-space: nowrap;
+  }
+  .chip.wait { border-color: var(--warn); color: var(--warn); background: rgba(251,191,36,.08); }
+  .chip.go   { border-color: var(--ok); color: var(--ok); background: rgba(74,222,128,.09); }
+  .chip.no   { border-color: var(--bad); color: var(--bad); background: rgba(248,113,113,.1); }
+  .chip.by   { border-color: var(--bad); color: var(--bad); background: rgba(248,113,113,.16); border-style: dashed; }
+  .chip.exc  { border-color: var(--accent); color: var(--accent); background: rgba(110,168,254,.1); }
+
+  .lanes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 13px; }
+  .lane {
+    border: 1px solid var(--line); border-radius: 10px;
+    background: var(--bg-raise); padding: 10px 10px 11px;
+    transition: all .3s var(--ease); min-width: 0;
+  }
+  .lane .ln { font: 700 .59rem var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
+  .lane .lt { font-size: .69rem; color: var(--text-2); margin-top: 6px; line-height: 1.45; min-height: 3.6em; }
+  .lane .lc { font: 700 1.05rem var(--mono); color: var(--text-3); margin-top: 7px; }
+  .lane.on { border-color: var(--accent); background: #16233c; transform: translateY(-2px); }
+  .lane.on .lc { color: var(--accent); }
+  .lane.hot { border-color: var(--warn); background: rgba(251,191,36,.08); }
+  .lane.hot .lc { color: var(--warn); }
+  .lane.good { border-color: var(--ok); background: rgba(74,222,128,.07); }
+  .lane.good .lc { color: var(--ok); }
+  .lane.dead { border-color: var(--bad); background: rgba(248,113,113,.09); }
+  .lane.dead .lc { color: var(--bad); }
+  .lane.dim { opacity: .3; }
+
+  .mtr { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+  .m {
+    border: 1px solid var(--line-soft); border-radius: 8px;
+    padding: 7px 9px; background: var(--bg);
+    transition: all .3s var(--ease);
+  }
+  .m .mk { font: 700 .55rem var(--sans); letter-spacing: .07em; text-transform: uppercase; color: var(--text-3); }
+  .m .mv { font: 700 .95rem var(--mono); color: var(--text-2); margin-top: 3px; }
+  .m.warn { border-color: var(--warn); } .m.warn .mv { color: var(--warn); }
+  .m.bad  { border-color: var(--bad); }  .m.bad  .mv { color: var(--bad); }
+  .m.ok   { border-color: var(--ok); }   .m.ok   .mv { color: var(--ok); }
+
+  .note {
+    font-family: var(--mono); font-size: .69rem; color: var(--text-2);
+    border-top: 1px solid var(--line); padding-top: 10px; line-height: 1.7; min-height: 3.4em;
+  }
+  .note b { color: var(--accent); font-weight: 600; }
+  .note .w { color: var(--warn); } .note .g { color: var(--ok); } .note .r { color: var(--bad); }
+
+  /* Document hierarchy ladder. */
+  .ladder { display: flex; flex-direction: column; gap: 6px; margin: 20px 0; }
+  .rung {
+    display: grid; grid-template-columns: 116px 1fr; gap: 15px;
+    border-left: 3px solid var(--line); border-radius: 0 8px 8px 0;
+    background: var(--bg-raise); padding: 11px 14px;
+  }
+  .rung .rl { font: 700 .68rem var(--sans); color: var(--text); letter-spacing: .01em; }
+  .rung .rl small { display: block; font: .6rem var(--mono); color: var(--text-3); margin-top: 3px; letter-spacing: 0; text-transform: none; }
+  .rung .rd { font-size: .855rem; color: var(--text-2); line-height: 1.6; }
+  .rung.l1 { border-left-color: #a78bfa; }
+  .rung.l2 { border-left-color: var(--accent); }
+  .rung.l3 { border-left-color: var(--ok); }
+  .rung.l4 { border-left-color: var(--warn); }
+  .rung.l5 { border-left-color: var(--text-3); }
+
+  @media (max-width: 760px) {
+    .lanes { grid-template-columns: 1fr; }
+    .lane .lt { min-height: 0; }
+    .mtr { grid-template-columns: repeat(2, 1fr); }
+    .rung { grid-template-columns: 1fr; gap: 6px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar"><div class="topbar-in">
+  <a class="brand" href="index.html">← Security Concepts</a>
+  <div class="spacer"></div>
+  <nav></nav>
+</div></div>
+
+<div class="wrap">
+
+<header class="page">
+  <div class="eyebrow" data-eyebrow></div>
+  <h1>Architecture governance</h1>
+  <p class="lede">
+    Every organisation says it has a design authority. Very few can tell you its throughput, what
+    fraction of change never needs to reach it, or what happens on the day an exception expires. Those
+    three numbers are the difference between governance that works and a committee that produces minutes.
+  </p>
+</header>
+
+<div class="analogy">
+  <span class="tag">The analogy</span>
+  <p>
+    <strong>Planning permission</strong> — and specifically the part of the planning system almost nobody
+    outside it knows about.
+  </p>
+  <p>
+    If you want to build an extension, there is a local plan setting out what the area is for
+    (<strong>policy</strong>), approved specifications for materials and structure
+    (<strong>standards</strong>), a committee that reviews applications
+    (<strong>the design authority</strong>), and a process for arguing that your unusual case deserves a
+    variance (<strong>the exception</strong>).
+  </p>
+  <p>
+    But the mechanism that makes the whole system survivable is <strong>permitted development</strong>:
+    a published list of things you may simply do, without applying at all, because someone already decided
+    they are fine. Replace a window, build a small rear extension within stated limits, put up a fence
+    under two metres — no application, no committee, no waiting.
+  </p>
+  <p>
+    That list is the most valuable thing the planning system produces, and the direct equivalent is the
+    most valuable thing a design authority produces: <strong>a clear statement of what does not need to
+    come to it</strong>. A committee that reviews everything is not thorough. It is a queue, and queues
+    get walked around.
+  </p>
+</div>
+
+<div class="stage-wrap">
+  <div class="scenarios" id="scenarios">
+    <button class="sc on" data-s="0">The bottleneck</button>
+    <button class="sc" data-s="1">The rubber stamp</button>
+    <button class="sc" data-s="2">Permitted path and a real exception</button>
+  </div>
+
+  <div class="stage">
+    <div class="qrow" id="q"></div>
+
+    <div class="lanes" id="lanes">
+      <div class="lane"><div class="ln">Permitted</div><div class="lt">On a pattern. No review needed.</div><div class="lc">—</div></div>
+      <div class="lane"><div class="ln">Light review</div><div class="lt">Deviates in a bounded way. Architect signs.</div><div class="lc">—</div></div>
+      <div class="lane"><div class="ln">Full review</div><div class="lt">New risk, crosses boundaries, hard to reverse.</div><div class="lc">—</div></div>
+    </div>
+
+    <div class="mtr" id="mtr">
+      <div class="m"><div class="mk">In queue</div><div class="mv">0</div></div>
+      <div class="m"><div class="mk">Median wait</div><div class="mv">—</div></div>
+      <div class="m"><div class="mk">Bypassed</div><div class="mv">0</div></div>
+      <div class="m"><div class="mk">Open exceptions</div><div class="mv">0</div></div>
+    </div>
+
+    <div class="note" id="note"></div>
+  </div>
+
+  <div class="controls">
+    <button class="btn primary" id="bPlay">Play</button>
+    <button class="btn" id="bPrev">Back</button>
+    <button class="btn" id="bNext">Step</button>
+    <button class="btn" id="bReset">Reset</button>
+    <div class="dots" id="dots"></div>
+  </div>
+
+  <div class="caption">
+    <div class="step-title" id="stepTitle">Ready</div>
+    <div class="step-body" id="stepBody"></div>
+  </div>
+</div>
+
+<h2>What is actually happening</h2>
+
+<p>
+  Governance documents get muddled because people write the technology into the policy, then have to
+  reopen the policy every time the technology moves. The hierarchy exists to put each kind of statement
+  at the altitude where it changes at the right speed.
+</p>
+
+<div class="ladder">
+  <div class="rung l1">
+    <div class="rl">Principle<small>owner: CISO / CTO</small></div>
+    <div class="rd">
+      <strong>"We prefer managed services to self-hosted."</strong> Directional, contestable, rarely
+      changed. You argue against a principle; you do not breach one. Its job is to make hundreds of small
+      decisions consistent without anyone adjudicating them.
+    </div>
+  </div>
+  <div class="rung l2">
+    <div class="rl">Policy<small>owner: CISO · approved: board or risk cttee</small></div>
+    <div class="rd">
+      <strong>"Confidential data must be encrypted at rest."</strong> Mandatory, auditable, and
+      deliberately <em>technology-free</em>. This is the single most common drafting error: a policy that
+      names AES-256 and a specific key store has to be re-approved by the board when the key store
+      changes. Policy states the obligation; the standard carries the mechanism.
+    </div>
+  </div>
+  <div class="rung l3">
+    <div class="rl">Standard<small>owner: security architecture</small></div>
+    <div class="rd">
+      <strong>"AES-256-GCM, keys in KMS, annual rotation, no customer-managed exports."</strong>
+      Mandatory and testable, and revised as platforms change without troubling the board. If someone
+      asks "are we compliant?", the standard is what you actually measure against.
+    </div>
+  </div>
+  <div class="rung l4">
+    <div class="rl">Pattern<small>owner: architecture + owning eng team</small></div>
+    <div class="rd">
+      <strong>"P-014: exposing an internal API to a named third party."</strong> Optional to use, but
+      using it is the fast path and skipping it triggers review. Carries the trade-off, the applicability
+      limit and the residual-risk owner. Covered in <a href="patterns.html">reference architectures and
+      patterns</a>.
+    </div>
+  </div>
+  <div class="rung l5">
+    <div class="rl">Procedure / guideline<small>owner: operating team</small></div>
+    <div class="rd">
+      <strong>"How to request a partner certificate."</strong> Steps for a human, or advice that is
+      genuinely optional. Guidelines are the honest place to put "we would prefer, but will not enforce" —
+      pretending such statements are policy is what makes a policy set unenforceable.
+    </div>
+  </div>
+</div>
+
+<div class="callout info">
+  <span class="t">The test that sorts these out quickly</span>
+  <p>
+    Ask two questions of any sentence: <strong>who has to re-approve it if it changes</strong>, and
+    <strong>what happens if someone does not comply</strong>. A statement needing board re-approval is
+    policy. A statement an architect can revise on a Tuesday is a standard. A statement with no
+    consequence for non-compliance is a guideline — and calling it a policy is how organisations end up
+    with forty policies nobody follows.
+  </p>
+</div>
+
+<h3>What a design authority is actually for</h3>
+
+<p>
+  The failure mode is treating it as a quality gate for all change. It is not, and cannot be — there is
+  never enough senior attention. Its purpose is narrower and more defensible: <strong>to decide the small
+  number of things that are expensive to reverse, cross team boundaries, or create risk somebody else
+  will carry.</strong>
+</p>
+
+<table>
+  <thead><tr><th>Belongs at the design authority</th><th>Does not</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>A new pattern, or a material change to one</td>
+      <td>An implementation of an existing pattern</td>
+    </tr>
+    <tr>
+      <td>A new trust boundary, or a new class of external party</td>
+      <td>Another partner onboarded through the approved route</td>
+    </tr>
+    <tr>
+      <td>A choice that is hard to unwind — data residency, identity provider, network topology</td>
+      <td>Anything a team can reverse next sprint without asking anyone</td>
+    </tr>
+    <tr>
+      <td>Accepting residual risk above a delegated threshold</td>
+      <td>Risk within an architect's delegated authority</td>
+    </tr>
+    <tr>
+      <td>A deviation that would become precedent</td>
+      <td>A one-off with a compensating control and an expiry</td>
+    </tr>
+    <tr>
+      <td>Anything where two teams disagree and both are reasonable</td>
+      <td>Code quality, naming, library choice, test coverage</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>
+  Read the right column again. Every row is something a design authority is routinely asked to look at,
+  and every row is a place where reviewing it buys nothing and costs throughput. Being able to say what
+  you would <em>stop</em> reviewing is a stronger answer than describing the review you would run.
+</p>
+
+<div class="callout warn">
+  <span class="t">Throughput is arithmetic, not culture</span>
+  <p>
+    If a board meets fortnightly, gets through six items, and the organisation generates twenty
+    architecturally significant changes a fortnight, the queue grows by fourteen every cycle. No amount of
+    engagement, escalation or culture work fixes that, because it is not a behaviour problem — it is
+    capacity.
+  </p>
+  <p>
+    There are exactly three levers: <strong>increase capacity</strong> (more sessions, delegated
+    approvers), <strong>reduce arrival rate</strong> (permitted paths, so most change never becomes an
+    item), or <strong>accept the queue</strong> and watch teams route around it. Most organisations pick
+    the third by not choosing. Naming this trade-off explicitly is one of the more senior-sounding things
+    you can do in an interview, because it reframes governance as a system with a capacity rather than a
+    virtue.
+  </p>
+</div>
+
+<h3>Triage: the three lanes</h3>
+
+<p>
+  The practical mechanism is a triage rule published in advance, so a team can tell which lane they are
+  in <em>before</em> they engage. Uncertainty about the process is itself a deterrent — if asking might
+  cost six weeks, teams stop asking.
+</p>
+
+<table>
+  <thead><tr><th>Lane</th><th>Criteria</th><th>Who decides</th><th>Target</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><strong>Permitted</strong></td>
+      <td>Implements an approved pattern within its stated applicability. No new trust boundary, no new data class.</td>
+      <td>Nobody. Conformance is checked automatically.</td>
+      <td>Zero wait. Should be the large majority of change.</td>
+    </tr>
+    <tr>
+      <td><strong>Light review</strong></td>
+      <td>Deviates from a pattern in a bounded way, or uses a pattern slightly outside its stated limits.</td>
+      <td>A single named architect, with delegated authority up to a risk threshold.</td>
+      <td>Days. Recorded as a decision, visible to the board, not queued for it.</td>
+    </tr>
+    <tr>
+      <td><strong>Full review</strong></td>
+      <td>New pattern, new trust boundary, hard-to-reverse choice, or residual risk above the delegated threshold.</td>
+      <td>The design authority as a body.</td>
+      <td>Weeks, and that is acceptable — these are decisions with multi-year consequences.</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout ok">
+  <span class="t">The permitted lane is the whole design</span>
+  <p>
+    If the permitted lane is small, everything else fails regardless of how well you run the meeting. So
+    the highest-value governance work is not improving the review — it is
+    <strong>manufacturing permitted paths</strong>: writing patterns, shipping modules, and encoding
+    conformance as a check so that using the approved route requires no conversation at all.
+  </p>
+  <p>
+    This is also why <a href="patterns.html">patterns</a> and
+    <a href="pipeline.html">pipeline security</a> are governance work rather than engineering work that
+    happens to be adjacent. They are how you shrink the queue.
+  </p>
+</div>
+
+<h3>Exceptions: the part that decides whether any of it is real</h3>
+
+<p>
+  A governance system is judged by its exceptions, not its policies. Policies describe intent; exceptions
+  describe what the organisation actually tolerated, under pressure, with a deadline looming. An exception
+  register is the most honest document in a security function.
+</p>
+
+<table>
+  <thead><tr><th>Field</th><th>Why it is not optional</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><strong>Precise scope</strong></td>
+      <td>"MFA exemption for the batch service account in payments-prod" — not "MFA exemption for payments". Loose scope is how one waiver becomes a category.</td>
+    </tr>
+    <tr>
+      <td><strong>Compensating control</strong></td>
+      <td>What reduces the risk while the exception stands. If the honest answer is "nothing", record that — an exception with no compensating control is a decision to accept, and should read like one.</td>
+    </tr>
+    <tr>
+      <td><strong>Expiry date</strong></td>
+      <td>Not a review date. An expiry, after which the exception ceases to exist. A review date drifts; an expiry forces a decision.</td>
+    </tr>
+    <tr>
+      <td><strong>Named accepter</strong></td>
+      <td>A person with the authority to carry the consequence. Not "the business", not a team, not a committee that met once.</td>
+    </tr>
+    <tr>
+      <td><strong>Remediation plan and owner</strong></td>
+      <td>What makes the exception unnecessary, and who is doing it. Without this, expiry just produces a renewal.</td>
+    </tr>
+    <tr>
+      <td><strong>Behaviour at expiry</strong></td>
+      <td>Stated in advance: does the control switch on, does the service stop, or does it escalate to a named executive? Deciding this on the day guarantees the weakest option.</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout bad">
+  <span class="t">An exception with no expiry is a policy change made by accident</span>
+  <p>
+    That is the sentence worth memorising, and it generalises. If a waiver never ends, the organisation has
+    amended its policy — without the review, the approval, or the awareness that would have accompanied
+    amending it deliberately. Thirty of those and the written policy set describes a control environment
+    that does not exist.
+  </p>
+  <p>
+    It is the same structural failure as the
+    <a href="firewall-policy.html">shadowed firewall rule</a>: a control that is documented, approved, and
+    inert. In both cases the configuration looks right and only the operational data — hit counts there,
+    the exception register here — tells you the truth.
+  </p>
+</div>
+
+<h3>The two ways governance dies</h3>
+
+<p>
+  Both are common, both are survivable if you notice, and they need opposite remedies — so misdiagnosing
+  which one you have makes it worse.
+</p>
+
+<table>
+  <thead><tr><th></th><th>The bottleneck</th><th>The rubber stamp</th></tr></thead>
+  <tbody>
+    <tr><td><strong>What it looks like</strong></td><td>Long queue, slipped delivery dates, security seen as the reason things are late.</td><td>Short queue, everything approved, everyone content.</td></tr>
+    <tr><td><strong>Approval rate</strong></td><td>Moderate, but throughput is low.</td><td>Approaching 100%.</td></tr>
+    <tr><td><strong>How teams respond</strong></td><td>Route around it — build first, seek forgiveness, or reclassify the change as not architectural.</td><td>Engage happily, because engagement costs nothing and confers cover.</td></tr>
+    <tr><td><strong>The real damage</strong></td><td>Visible friction, and decisions made without input.</td><td>Invisible. You are producing <em>evidence</em> of control without control.</td></tr>
+    <tr><td><strong>The tell</strong></td><td>Median days-to-decision, and the number of production systems that never appeared in any record.</td><td>Rejection and conditional-approval rate near zero, and no board item ever sent back.</td></tr>
+    <tr><td><strong>The remedy</strong></td><td>Shrink arrivals with permitted paths; delegate a risk threshold to individual architects.</td><td>Publish the criteria, require the residual-risk owner to be named, and let some things actually fail.</td></tr>
+  </tbody>
+</table>
+
+<div class="callout warn">
+  <span class="t">The rubber stamp is the more dangerous of the two</span>
+  <p>
+    A bottleneck is loud. People complain, delivery slips, and the problem surfaces on its own. A rubber
+    stamp is silent and generates a clean audit trail — minutes, approvals, sign-offs — describing
+    diligence that did not occur. When something eventually fails, the paperwork will show it was
+    approved, which is worse for everyone than showing it was never reviewed.
+  </p>
+  <p>
+    If you are ever asked to assess a governance function, ask for the <strong>rejection and
+    conditional-approval rate</strong> and the <strong>age distribution of open exceptions</strong>.
+    Those two numbers say more than the terms of reference.
+  </p>
+</div>
+
+<h3>Delegated authority, and who decides what</h3>
+
+<p>
+  Delegation is how you get throughput without abandoning oversight. The mechanism is a stated risk
+  threshold: below it an individual decides and records; above it the body decides. Thresholds are usually
+  expressed in whatever currency the organisation already uses for risk — a rating, a financial exposure
+  band, a data classification, or a combination.
+</p>
+
+<table>
+  <thead><tr><th>Decision</th><th>Normally sits with</th><th>Escalates when</th></tr></thead>
+  <tbody>
+    <tr><td>Implementing an approved pattern</td><td>The delivery team</td><td>It does not fit the applicability statement</td></tr>
+    <tr><td>Bounded deviation from a pattern</td><td>A named security architect</td><td>Residual risk exceeds the delegated threshold, or it sets precedent</td></tr>
+    <tr><td>New or materially changed pattern</td><td>Design authority</td><td>It conflicts with a policy — then policy owner first</td></tr>
+    <tr><td>Time-boxed exception, low or moderate risk</td><td>Security architect plus the accountable service owner</td><td>Renewal is requested a second time</td></tr>
+    <tr><td>Exception at high residual risk</td><td>CISO, or the risk committee</td><td>It touches a regulatory obligation — see <a href="regulatory.html">regulation as a design constraint</a></td></tr>
+    <tr><td>Policy amendment</td><td>Policy owner, with board or risk committee approval</td><td>Always. This is the level that should be slow.</td></tr>
+  </tbody>
+</table>
+
+<div class="callout info">
+  <span class="t">The second-renewal rule is worth stealing</span>
+  <p>
+    A neat and defensible piece of process design: the <em>first</em> renewal of an exception is routine,
+    because plans slip for legitimate reasons. The <em>second</em> renewal escalates automatically to the
+    next level up.
+  </p>
+  <p>
+    It works because it needs no judgement to trigger, it makes chronic exceptions visible without
+    anyone having to be the person who raises them, and it converts "we have been meaning to fix this for
+    two years" from a private embarrassment into an agenda item with a named owner.
+  </p>
+</div>
+
+<h3>Governance in a world that deploys forty times a day</h3>
+
+<p>
+  The traditional model assumes change is rare enough to inspect. When a platform team ships continuously,
+  inspection is impossible and the honest response is to move the control earlier and make it automatic —
+  a guardrail rather than a gate.
+</p>
+
+<table>
+  <thead><tr><th>Traditional</th><th>Guardrail equivalent</th><th>What you lose</th></tr></thead>
+  <tbody>
+    <tr><td>Design review before build</td><td>Approved module or template, conformance checked in CI</td><td>Nothing, for cases the pattern covers. Everything, for cases it does not — so the applicability statement carries more weight.</td></tr>
+    <tr><td>Sign-off before release</td><td>Admission control and policy-as-code at deploy time</td><td>Judgement about intent. A policy engine sees the manifest, not the business reason.</td></tr>
+    <tr><td>Annual compliance review</td><td>Continuous conformance queries against live state</td><td>Little — this is a straight improvement, provided someone owns the findings.</td></tr>
+    <tr><td>Exception raised in a meeting</td><td>Exception as a signed, expiring record that the gate itself honours</td><td>The corridor conversation, which is where context often lived. Worth replacing deliberately.</td></tr>
+  </tbody>
+</table>
+
+<div class="callout ok">
+  <span class="t">Be honest about what cannot be automated</span>
+  <p>
+    Policy-as-code handles conformance: is this encrypted, is this public, is this signed. It cannot
+    decide whether a partner integration is commercially sensible, whether a data flow is proportionate,
+    or whether two teams' reasonable positions should be resolved one way or the other. Those need people.
+  </p>
+  <p>
+    The mature position is therefore not "automate governance" but <strong>automate conformance so that
+    scarce human review is spent only on judgement</strong>. Saying this well distinguishes you from
+    candidates who present policy-as-code as a replacement for architecture, and from those who present
+    committees as a replacement for automation.
+  </p>
+</div>
+
+<h3>The decision record</h3>
+
+<p>
+  Six months after a decision, nobody remembers the alternatives, and two years later the people involved
+  have moved on. The record matters more than the meeting — and a short, consistent one beats a thorough,
+  occasional one.
+</p>
+<p>
+  A workable record is five fields: <strong>what was decided</strong>, <strong>what was rejected and
+  why</strong>, <strong>who decided</strong>, <strong>what residual risk was accepted and by whom</strong>,
+  and <strong>when it should be revisited</strong>. That is an architecture decision record, and keeping
+  them in the repository next to the code they govern — rather than in a document management system —
+  roughly doubles the chance anyone reads one.
+</p>
+
+<div class="callout warn">
+  <span class="t">Why this matters beyond tidiness</span>
+  <p>
+    Regulated environments increasingly ask not just what your control environment is, but how decisions
+    about it are made and evidenced. India's banking framework now prescribes committee structures,
+    reporting lines and reporting cadence directly, rather than leaving governance to the entity's
+    discretion. A decision trail that only exists in people's memory is not an answer to that, and
+    reconstructing one during an inspection is a bad experience.
+  </p>
+</div>
+
+<h2>The interview angle</h2>
+
+<div class="callout ok">
+  <span class="t">"How would you set up architecture governance somewhere that has none?"</span>
+  <p>
+    "I would not start with a board, because a board with nothing to approve against just becomes a
+    queue. I would start by writing down what already happens — the decisions being made informally and
+    by whom — and turn the three or four most repeated ones into patterns. That gives me a permitted
+    path before I have any process at all."
+  </p>
+  <p>
+    "Then I would publish a triage rule so teams can tell in advance which lane they are in: on a
+    pattern, no review; bounded deviation, one named architect with a delegated risk threshold; new trust
+    boundary or hard-to-reverse choice, the full body. And I would set up the exception register on day
+    one with expiry dates and named accepters, because that register is the thing that tells me whether
+    any of the rest is real."
+  </p>
+  <p>
+    "The metric I would watch is not approvals. It is the proportion of change going down the permitted
+    path, and the age distribution of open exceptions. If the first is low, I have built a queue. If the
+    second is drifting upward, I have been amending policy by accident."
+  </p>
+</div>
+
+<div class="callout info">
+  <span class="t">Likely follow-ups</span>
+  <p>
+    <em>"Teams keep bypassing the review. How do you fix the culture?"</em> — Check the arithmetic first.
+    If review capacity is below the change rate, bypass is the rational response and no culture work will
+    touch it. Shrink arrivals with permitted paths and delegate a threshold.
+  </p>
+  <p>
+    <em>"Your board approves 98% of what it sees. Good or bad?"</em> — Bad, unless the filtering
+    demonstrably happens before the meeting. Otherwise you are generating evidence of control without
+    control, which is worse than no board.
+  </p>
+  <p>
+    <em>"Difference between a policy and a standard?"</em> — Policy states the obligation and is
+    technology-free so it survives platform change; the standard names the mechanism and is revised by
+    architecture without board involvement.
+  </p>
+  <p>
+    <em>"An exception has been renewed four times. What do you do?"</em> — Stop treating it as an
+    exception. Either the policy is wrong, or the remediation is not funded. Escalate it as one of those
+    two decisions, not as a fifth renewal.
+  </p>
+  <p>
+    <em>"How does governance survive continuous delivery?"</em> — Automate conformance, reserve human
+    review for judgement, and make the exception a signed, expiring record the gate itself honours.
+  </p>
+</div>
+
+<div class="prevnext" data-prevnext></div>
+
+<footer class="site">
+  Part of a security architecture study set. Lane names, thresholds and cadences are illustrative — the
+  right values depend on change volume, sector and regulatory expectations.
+</footer>
+
+</div>
+
+<script src="assets/app.js"></script>
+<script>
+const qEl     = document.getElementById('q');
+const laneEls = [...document.querySelectorAll('#lanes .lane')];
+const mEls    = [...document.querySelectorAll('#mtr .m')];
+const noteEl  = document.getElementById('note');
+
+function chips(list) {
+  qEl.innerHTML = list.map(([t, c]) => `<span class="chip${c ? ' ' + c : ''}">${t}</span>`).join('');
+}
+function lane(i, cls, count) {
+  if (!laneEls[i]) return;
+  laneEls[i].className = 'lane' + (cls ? ' ' + cls : '');
+  if (count !== undefined) laneEls[i].querySelector('.lc').textContent = count;
+}
+function lanes(spec) { spec.forEach((s, i) => lane(i, s[0], s[1])); }
+function metric(i, cls, val) {
+  if (!mEls[i]) return;
+  mEls[i].className = 'm' + (cls ? ' ' + cls : '');
+  if (val !== undefined) mEls[i].querySelector('.mv').textContent = val;
+}
+function metrics(spec) { spec.forEach((s, i) => metric(i, s[0], s[1])); }
+function note(html) { noteEl.innerHTML = html; }
+
+function reset() {
+  chips([]);
+  lanes([['', '—'], ['', '—'], ['', '—']]);
+  metrics([['', '0'], ['', '—'], ['', '0'], ['', '0']]);
+  note('');
+}
+
+/* ---- Scenario 0: capacity below arrival rate ---- */
+const BOTTLENECK = [
+  { title: 'One board, everything goes to it',
+    body: 'A fortnightly design authority. Sensible people, real expertise, genuine intent. Every architecturally significant change is expected to come to it — and so is a good deal that is not.',
+    apply: () => { note('<b>Rule:</b> all architectural change requires board approval.'); lanes([['dim', '—'], ['dim', '—'], ['on', '0']]); } },
+  { title: 'Twenty arrive per fortnight; six get through',
+    body: 'Capacity is six items a session. Arrivals are twenty. This is not a behaviour problem and no amount of engagement will change it — the queue grows by fourteen every cycle by arithmetic.',
+    apply: () => { chips([['gateway change'], ['new partner'], ['data export'], ['IdP swap'], ['K8s upgrade'], ['new region'], ['SaaS onboard'], ['VPN request']]); lanes([['dim', '—'], ['dim', '—'], ['on', '6 of 20']]); metrics([['warn', '14'], ['warn', '11 days'], ['', '0'], ['', '0']]); note('<span class="w">Arrivals 20 · capacity 6 · net +14 per cycle</span>'); } },
+  { title: 'Cycle three: the wait is now the story',
+    body: 'Median time to a decision has passed a month. Delivery dates start moving, and the reason recorded on the slipped ticket is "awaiting security".',
+    apply: () => { chips([['gateway change', 'wait'], ['new partner', 'wait'], ['data export', 'wait'], ['IdP swap', 'wait'], ['K8s upgrade', 'wait'], ['new region', 'wait'], ['SaaS onboard', 'wait'], ['VPN request', 'wait']]); lanes([['dim', '—'], ['dim', '—'], ['hot', '18 waiting']]); metrics([['bad', '42'], ['bad', '34 days'], ['', '0'], ['', '0']]); note('<span class="r">Security is now the recorded cause of slipped delivery.</span>'); } },
+  { title: 'Teams do the rational thing',
+    body: 'Some build first and seek forgiveness. Others reclassify the work as "not architectural" — which requires no dishonesty, because nobody published criteria. Both are sensible responses to a queue.',
+    apply: () => { chips([['gateway change', 'wait'], ['new partner', 'by'], ['data export', 'by'], ['IdP swap', 'wait'], ['K8s upgrade', 'by'], ['new region', 'wait'], ['SaaS onboard', 'by'], ['VPN request', 'by']]); lanes([['dim', '—'], ['dim', '—'], ['hot', '3 waiting']]); metrics([['warn', '12'], ['bad', '34 days'], ['bad', '5'], ['', '0']]); note('<span class="r">Five changes went live without ever reaching the board.</span>'); } },
+  { title: 'The worst outcome: a shorter queue',
+    body: 'The queue improves, which reads as success. It improved because work stopped arriving. The board now sees a filtered, unrepresentative sample and believes it has oversight of the estate.',
+    apply: () => { chips([['gateway change', 'wait'], ['IdP swap', 'wait'], ['new region', 'wait']]); lanes([['dim', '—'], ['dim', '—'], ['dead', '3 waiting']]); metrics([['ok', '3'], ['warn', '19 days'], ['bad', '5 hidden'], ['', '0']]); note('<span class="r">Queue down, coverage down. The metric improved; the control did not.</span>'); } },
+  { title: 'Three levers, and only three',
+    body: 'Add capacity, reduce arrivals, or accept the queue. Most organisations choose the third by never choosing. The high-leverage lever is the middle one — make most change not need a review at all.',
+    apply: () => { chips([]); lanes([['good', 'the fix'], ['good', 'the fix'], ['on', 'rare']]); metrics([['', '—'], ['', '—'], ['', '—'], ['', '—']]); note('<b>Capacity · arrival rate · or accept the queue.</b> Pick deliberately.'); } },
+];
+
+/* ---- Scenario 1: approval without filtering ---- */
+const STAMP = [
+  { title: 'A board that everybody likes',
+    body: 'Same organisation, opposite pathology. The board meets, works through its agenda comfortably, and approves. Relationships are good and nothing is late.',
+    apply: () => { chips([['gateway change'], ['new partner'], ['data export'], ['IdP swap'], ['SaaS onboard']]); lanes([['dim', '—'], ['dim', '—'], ['on', '5 of 5']]); note('<b>Agenda:</b> five items · <b>outcome:</b> five approvals'); } },
+  { title: 'Everything is approved',
+    body: 'Not because everything was good, but because there are no published criteria to fail against, and no requirement that anyone be named as accepting the residual risk. Approval is the default outcome of attending.',
+    apply: () => { chips([['gateway change', 'go'], ['new partner', 'go'], ['data export', 'go'], ['IdP swap', 'go'], ['SaaS onboard', 'go']]); lanes([['dim', '—'], ['dim', '—'], ['on', '100%']]); metrics([['', '0'], ['ok', '4 days'], ['', '0'], ['', '0']]); note('<span class="w">Approval rate 100% · rejections 0 · conditions attached 0</span>'); } },
+  { title: 'The data export was the one that mattered',
+    body: 'It moved customer records to a third-party analytics tool in another jurisdiction. It was on the agenda, it was discussed for four minutes, and it was approved. Nobody asked who owns the residual risk, because nothing in the process requires that question.',
+    apply: () => { chips([['gateway change', 'go'], ['new partner', 'go'], ['data export', 'by'], ['IdP swap', 'go'], ['SaaS onboard', 'go']]); lanes([['dim', '—'], ['dim', '—'], ['hot', '100%']]); metrics([['', '0'], ['ok', '4 days'], ['', '0'], ['warn', '0 recorded']]); note('<span class="w">Cross-border customer data, approved in four minutes.</span>'); } },
+  { title: 'Eighteen months later',
+    body: 'A regulatory question arrives about that data flow. The minutes show it was formally reviewed and approved by the architecture board — which is <em>worse</em> than showing it was never reviewed, because the organisation has documented diligence that did not happen.',
+    apply: () => { chips([['data export', 'no']]); lanes([['dim', '—'], ['dim', '—'], ['dead', 'audit']]); metrics([['', '0'], ['ok', '4 days'], ['bad', 'evidence'], ['bad', '0']]); note('<span class="r">The paper trail is now the problem, not the absence of one.</span>'); } },
+  { title: 'Why this is the more dangerous failure',
+    body: 'A bottleneck is loud: people complain, dates slip, it surfaces by itself. A rubber stamp is silent and produces a clean audit trail describing control that was not exercised. Structurally it is the <a href="firewall-policy.html">shadowed firewall rule</a> — approved, documented, inert.',
+    apply: () => { chips([['data export', 'no']]); lanes([['dim', '—'], ['dim', '—'], ['dead', 'inert']]); note('<span class="r">Evidence of control, without control.</span>'); } },
+  { title: 'The remedy is opposite to the bottleneck remedy',
+    body: 'Publish the criteria so a change can fail. Require a <strong>named residual-risk owner</strong> on every approval — that single field does most of the work, because being named changes how carefully people read. Then watch the rejection and conditional-approval rate, and expect it not to be zero.',
+    apply: () => { chips([['gateway change', 'go'], ['new partner', 'exc'], ['data export', 'no'], ['IdP swap', 'go'], ['SaaS onboard', 'exc']]); lanes([['dim', '—'], ['dim', '—'], ['good', '3 of 5']]); metrics([['', '0'], ['ok', '6 days'], ['', '0'], ['ok', '2 owned']]); note('<span class="g">Two conditional, one rejected, every approval with a named owner.</span>'); } },
+];
+
+/* ---- Scenario 2: the working design ---- */
+const WORKING = [
+  { title: 'Same twenty changes, different structure',
+    body: 'Nothing about the organisation changed. What changed is that most of this work no longer needs a decision, because someone already made it and shipped a module.',
+    apply: () => { chips([['gateway change'], ['new partner'], ['data export'], ['IdP swap'], ['K8s upgrade'], ['new region'], ['SaaS onboard'], ['VPN request']]); lanes([['on', '—'], ['', '—'], ['', '—']]); note('<b>Triage rule published in advance.</b> Teams know their lane before engaging.'); } },
+  { title: 'Permitted: on a pattern, within its limits',
+    body: 'Fourteen of twenty implement an approved pattern inside its stated applicability. No review, no ticket, no waiting — conformance is checked by the pipeline, not by a person. This lane is the entire reason the rest works.',
+    apply: () => { chips([['new partner', 'go'], ['SaaS onboard', 'go'], ['K8s upgrade', 'go'], ['+11 more', 'go']]); lanes([['good', '14'], ['', '—'], ['', '—']]); metrics([['ok', '0'], ['ok', 'same day'], ['ok', '0'], ['', '0']]); note('<span class="g">14 of 20 never became an agenda item.</span>'); } },
+  { title: 'Light review: bounded deviation, one architect',
+    body: 'Four deviate in a contained way. A single named architect decides within a delegated risk threshold and records it. Days, not weeks — and the board sees the decisions without having to make them.',
+    apply: () => { chips([['gateway change', 'exc'], ['new region', 'exc'], ['VPN request', 'exc'], ['+1 more', 'exc']]); lanes([['good', '14'], ['on', '4'], ['', '—']]); metrics([['ok', '4'], ['ok', '3 days'], ['ok', '0'], ['', '0']]); note('<b>Delegated authority:</b> decided and recorded, not queued.'); } },
+  { title: 'Full review: the two that deserve weeks',
+    body: 'The identity provider change and the cross-border data export. New trust boundary, hard to reverse, someone else carries the consequence. These are what a design authority is for, and now it has room for them.',
+    apply: () => { chips([['IdP swap', 'wait'], ['data export', 'wait']]); lanes([['good', '14'], ['good', '4'], ['on', '2']]); metrics([['ok', '2'], ['ok', '3 days'], ['ok', '0'], ['', '0']]); note('<b>Two items, real scrutiny.</b> The data export gets more than four minutes.'); } },
+  { title: 'The export needs to ship before it can be safe',
+    body: 'A commercial deadline means it goes live before the tokenisation work is finished. This is the normal case, not the exceptional one — so the process has to handle it without either lying or blocking.',
+    apply: () => { chips([['IdP swap', 'go'], ['data export', 'exc']]); lanes([['good', '14'], ['good', '4'], ['hot', '1 + 1 exc']]); metrics([['ok', '0'], ['ok', '3 days'], ['ok', '0'], ['warn', '1']]); note('<span class="w">Approved subject to exception — scope, control, expiry, accepter.</span>'); } },
+  { title: 'A real exception, with all six fields',
+    body: 'Scope: <em>this flow, this dataset, this tool</em> — not "analytics". Compensating control: field-level redaction plus egress logging reviewed weekly. Expiry: 90 days, not a review date. Accepter: the named Data Protection Officer. Remediation: tokenisation, owned and funded. And behaviour at expiry, decided now.',
+    apply: () => { chips([['data export', 'exc']]); lanes([['good', '14'], ['good', '4'], ['on', '1 exc']]); metrics([['ok', '0'], ['ok', '3 days'], ['ok', '0'], ['warn', '1 · 90d']]); note('<b>Expiry 90 days.</b> At expiry the egress rule switches on automatically.'); } },
+  { title: 'Day 91 is decided on day one',
+    body: 'The remediation slipped, as remediation does. Because the behaviour at expiry was agreed in advance, the control switches on and the flow breaks — deliberately, visibly, with the named accepter informed. First renewal would have been routine; a second escalates automatically.',
+    apply: () => { chips([['data export', 'no']]); lanes([['good', '14'], ['good', '4'], ['on', 'enforced']]); metrics([['ok', '0'], ['ok', '3 days'], ['ok', '0'], ['ok', '0 open']]); note('<span class="g">The exception ended by itself. Nobody had to be the person who raised it.</span>'); } },
+  { title: 'What made this work',
+    body: 'Not a better meeting. <strong>Seventy percent of change never needed a decision</strong>, delegation absorbed most of the rest, and the exception was a dated record the system itself honoured. Governance became a property of the platform, with human attention reserved for judgement.',
+    apply: () => { chips([]); lanes([['good', '70%'], ['good', '20%'], ['good', '10%']]); metrics([['ok', '0'], ['ok', '3 days'], ['ok', '0'], ['ok', '0 open']]); note('<span class="g">Permitted path · delegated threshold · expiring exceptions.</span>'); } },
+];
+
+const SETS = [BOTTLENECK, STAMP, WORKING];
+const stepper = new Stepper({ steps: SETS[0], reset, delay: 3200 });
+
+document.querySelectorAll('#scenarios .sc').forEach((b) => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('#scenarios .sc').forEach((x) => x.classList.remove('on'));
+    b.classList.add('on');
+    stepper.load(SETS[+b.dataset.s]);
+  });
+});
+</script>
+</body>
+</html>

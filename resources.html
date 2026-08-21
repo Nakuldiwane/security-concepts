@@ -67,12 +67,14 @@
 <h2>Where a syllabus usually leaves you short</h2>
 
 <p>
-  Most security architect curricula are strong on identity and governance, and thin in five places that
-  keep coming up in interviews. Network security is a special case: syllabuses cover it, but at the level
-  of what each control <em>is</em> rather than where it sits, what it costs and how it fails — which is
-  the level an interview actually probes. If that is your background, the fix is primary
-  documentation rather than another course, which is why the network group above is almost entirely
-  official docs and RFCs.
+  Most security architect curricula are strong on identity and thin in several places that keep coming up
+  in interviews. Two of them are special cases worth naming. Network security is covered by most
+  syllabuses, but at the level of what each control <em>is</em> rather than where it sits, what it costs
+  and how it fails — which is the level an interview actually probes. Governance is the opposite problem:
+  syllabuses name the frameworks and stop, so you learn that ISO 27001 exists without ever learning what
+  a Statement of Applicability tells you about a supplier, or why an exception without an expiry date is a
+  policy change made by accident. In both cases the fix is primary documentation rather than another
+  course, which is why the network and governance groups above are almost entirely official sources.
 </p>
 
 <table>
@@ -101,7 +103,22 @@
     <tr>
       <td><strong>SABSA and TOGAF vocabulary</strong></td>
       <td>Consulting and banking panels ask by name. Doing the thinking is not the same as having the words.</td>
-      <td>The reading below, plus <a href="sabsa-togaf.html">SABSA ↔ TOGAF</a>.</td>
+      <td>The Open Group guide in the group above, plus <a href="sabsa-togaf.html">SABSA and TOGAF</a>.</td>
+    </tr>
+    <tr>
+      <td><strong>Authoring patterns and standards</strong></td>
+      <td>Appears in more job descriptions than any single technology, and it is almost never taught — courses show you finished diagrams, not how to write a pattern someone will actually adopt.</td>
+      <td>No course covers this well. Start with <a href="patterns.html">patterns</a> and <a href="arch-governance.html">architecture governance</a>.</td>
+    </tr>
+    <tr>
+      <td><strong>Risk quantification</strong></td>
+      <td>Everyone can produce a five-by-five heatmap. Being able to say why three unrelated Highs cannot be compared, and what to do instead, separates architects from analysts.</td>
+      <td>FAIR and NIST SP 800-30 above, plus <a href="risk.html">risk</a>.</td>
+    </tr>
+    <tr>
+      <td><strong>Current Indian regulation</strong></td>
+      <td>The RBI framework was consolidated in July 2026 and DPDP is mid-rollout. Any bank or fintech panel will notice whether you are quoting the current position or a 2016 one.</td>
+      <td>The RBI, SEBI and DPDP primary sources above, plus <a href="regulatory.html">regulation as a design constraint</a>.</td>
     </tr>
   </tbody>
 </table>
@@ -131,6 +148,8 @@ const GROUPS = [
     s: "Zero Trust as an architecture rather than a product, plus micro-segmentation and east-west traffic — and then the depth that job descriptions assume you already have: firewall processing order, IPS placement, WAF tuning, DDoS resource exhaustion and cloud network design. Note how much of this is official documentation rather than video. For your own domain, primary sources beat courses." },
   { g: "DevSecOps, policy-as-code & supply chain", w: "Week 3–4",
     s: "The fourth most requested theme in security architect job descriptions, and the one a syllabus is least likely to cover. Almost everything worth reading here is free and official — this is a topic where vendor documentation genuinely beats video courses." },
+  { g: "Governance, risk & regulation", w: "Week 4",
+    s: "The group that turns a strong engineer into a credible architect, and the one nobody studies because it has no lab. Everything here is a primary source, and that is deliberate: frameworks and regulations are short, freely published, and constantly misquoted in courses and blog posts. Read the actual clause once and you will out-argue people who have only read summaries of it." },
   { g: "Interview preparation", w: "Week 4",
     s: "Question banks and company-specific guides. Use these as mock prompts, not as reading." },
 ];
@@ -233,16 +252,47 @@ const RESOURCES = [
     url: "https://www.udemy.com/course/devsecops-with-terraform-kubernetes-jenkins-aws/",
     why: "The only paid item in this group, and worth it only if you want to have built a pipeline end to end rather than described one. Covers SAST, SCA and DAST integration on real infrastructure. If you have already wired scanning into CI at work, skip it and spend the time on the free policy-as-code material above." },
 
-  { g: 4, kind: "Reading", title: "Product Security Architect Interview Pack 2026 — 18 questions",
+  { g: 4, kind: "Reading", title: "NIST Cybersecurity Framework 2.0",
+    cost: "Free", url: "https://www.nist.gov/cyberframework",
+    why: "Read the framework core itself, not a summary of it. The point to take away is why GOVERN was added as a sixth function in 2024: policy, roles, oversight, organisational context and supply chain risk were being treated as an inventory exercise inside Identify, and they are not. Plenty of candidates still say five functions, and it is an easy, checkable way to sound current." },
+  { g: 4, kind: "Reading", title: "ISO/IEC 27001:2022 and Annex A — the official overview",
+    cost: "Free", url: "https://www.iso.org/standard/27001",
+    why: "You will not buy the standard, and you do not need to. What you need is the shape: a management system with a scope you choose, a Statement of Applicability recording what you excluded and why, and 93 Annex A controls in four themes after the 2022 restructure. The interview-winning line is that certification tells you a management system was certified within a scope the supplier chose — so ask for the scope statement." },
+  { g: 4, kind: "Reading", title: "CIS Controls v8.1 and the implementation groups",
+    cost: "Free · registration", url: "https://www.cisecurity.org/controls",
+    why: "The most practical of the frameworks and the one to reach for when someone asks where to start. The implementation groups matter more than the control list: IG1 is defined as essential cyber hygiene rather than a beginner tier, which gives you a defensible answer to \"what do we do first\" that is not just your own opinion." },
+  { g: 4, kind: "Reading", title: "PCI DSS 4.0.1",
+    cost: "Free · registration", url: "https://www.pcisecuritystandards.org/document_library/",
+    why: "Read this as the worked example of a prescriptive standard: it names numbers, so it converts directly into non-functional requirements. Also the clearest illustration of scope as a design tool — the fastest way to reduce the cost of PCI is to shrink what is in scope, and that is an architecture decision, not a compliance one. All previously future-dated requirements became mandatory in March 2025." },
+  { g: 4, kind: "Reading", title: "RBI — Master Directions on Cyber Security and IT Governance (2026)",
+    cost: "Free", url: "https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx",
+    why: "Essential if you are interviewing at any Indian bank, including BOB. Issued 31 July 2026, effective immediately, consolidating a decade of scattered circulars and repealing the 2016 framework. Note what it prescribes structurally rather than technically: a board-level IT Strategy Committee, a CISO outside the IT reporting line with no business targets, a 24×7 CSOC, and six-hour incident reporting. Structural obligations are the ones no project can deliver, which is exactly why they belong in an architect's answer." },
+  { g: 4, kind: "Reading", title: "SEBI Cybersecurity and Cyber Resilience Framework (CSCRF)",
+    cost: "Free", url: "https://www.sebi.gov.in/legal/circulars.html",
+    why: "The counterpart to the RBI material if you look at exchanges, brokers, AMCs or fintech in the capital-markets chain. The feature worth understanding is tiering: obligations scale with size and criticality, so the same control is mandatory for one entity and optional for another. That is a much more sophisticated regulatory design than a flat rulebook, and being able to explain it well travels." },
+  { g: 4, kind: "Reading", title: "India DPDP Act and the 2025 Rules — phased timeline",
+    cost: "Free", url: "https://www.meity.gov.in/data-protection-framework",
+    why: "Rules notified 13 November 2025 with an eighteen-month phase-in — consent managers from November 2026, substantive obligations from May 2027. Read it for the architectural consequences rather than the legal ones: you cannot honour erasure over data you cannot find, consent has to become a queryable system of record rather than a checkbox per application, and retention has to be enforced at the store or it is not enforced." },
+  { g: 4, kind: "Reading", title: "FAIR — quantitative risk analysis (Open Group / FAIR Institute)",
+    cost: "Free · registration", url: "https://www.fairinstitute.org/",
+    why: "The antidote to the five-by-five heatmap, and the single biggest upgrade available to how you talk about risk. Learn the decomposition — frequency, susceptibility, primary and secondary loss — and the habit of answering in ranges with a stated confidence level. You are not being asked to run a full analysis in an interview; you are being asked to show that you know why three unrelated \"High\" risks cannot be compared or added." },
+  { g: 4, kind: "Reading", title: "The Open Group — SABSA and TOGAF integration guide",
+    cost: "Free · registration", url: "https://publications.opengroup.org/",
+    why: "The primary source for the layer-to-phase mapping, and worth having read if a job description names either framework. The mechanism to extract is business attribute profiling: an attribute like \"recoverable\" is useless until it carries a number, and once it says RTO two hours, RPO fifteen minutes, it has decided a replication topology. That is how you demonstrate SABSA rather than name it." },
+  { g: 4, kind: "Reading", title: "NIST SP 800-30 — guide for conducting risk assessments",
+    cost: "Free", url: "https://csrc.nist.gov/pubs/sp/800/30/r1/final",
+    why: "Old, dry, and still the best free explanation of how to construct a risk statement with a threat source, an event, a vulnerability and an impact. Read it precisely so that you never again accept \"unpatched servers\" as a risk. The habit it builds — refusing a risk statement that contains its own solution — will make you visibly better than the room in a risk conversation." },
+
+  { g: 5, kind: "Reading", title: "Product Security Architect Interview Pack 2026 — 18 questions",
     cost: "Free", url: "https://www.product-security.expert/14-interview-labs/product-security-architect-interview-pack-2026.html",
     why: "The best match for a product-company panel. Questions like \"what makes a threat model useful rather than decorative\" and \"how do you talk about trade-offs without sounding indecisive\" are exactly the judgement tests these loops run." },
-  { g: 4, kind: "Reading", title: "Security Architect scenario questions — 22 full scenarios",
+  { g: 5, kind: "Reading", title: "Security Architect scenario questions — 22 full scenarios",
     cost: "Free", url: "https://github.com/jassics/security-interview-questions/blob/main/Security_Architect_Scenario_Questions.md",
     why: "Long-form scenarios including rolling out a threat-modelling practice, running an architecture review board, build-versus-buy for secrets management, and SaaS multi-tenancy isolation. Best used as timed mock prompts." },
-  { g: 4, kind: "Reading", title: "Zscaler interview guide 2026",
+  { g: 5, kind: "Reading", title: "Zscaler interview guide 2026",
     cost: "Free", url: "https://www.techinterview.org/companies/zscaler-interview-guide/",
     why: "Worth reading before you apply anywhere in the SASE or proxy space. The system-design round tends to be a globally distributed proxy or TLS-inspection pipeline — latency budgets, connection reuse, failover." },
-  { g: 4, kind: "Reading", title: "Palo Alto Networks interview guide 2026",
+  { g: 5, kind: "Reading", title: "Palo Alto Networks interview guide 2026",
     cost: "Free", url: "https://www.techinterview.org/companies/palo-alto-networks-interview-guide/",
     why: "Useful even if you are not applying there. Its system-design round — telemetry ingestion at scale, multi-tenant isolation, false positives reaching analysts — is the template most security product companies now follow." },
 ];

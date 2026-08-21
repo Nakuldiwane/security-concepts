@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Security Concepts — animated explainers for security architects</title>
-<meta name="description" content="Sixteen security architecture concepts, each with an analogy and a step-through animation: firewall policy, segmentation, IPS/IDS, load balancing and TLS, WAF, DDoS, cloud network security, IAM, RBAC vs ABAC, Zero Trust, STRIDE, Kubernetes admission, pipeline security, SABSA and TOGAF, and AI agent authorisation.">
+<meta name="description" content="Twenty-three security architecture concepts, each with an analogy and a step-through animation: firewall policy, segmentation, IPS/IDS, load balancing and TLS, WAF, DDoS, cloud network security, IAM, RBAC vs ABAC, Zero Trust, STRIDE, Kubernetes admission, pipeline security, SABSA and TOGAF, patterns and standards, architecture governance, risk, control frameworks, regulation, third-party risk, metrics, and AI agent authorisation.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="assets/style.css">
 <style>
@@ -17,7 +17,7 @@
   .how .h .ttl { font-weight: 620; color: var(--text); margin: 5px 0 5px; font-size: .96rem; }
   .how .h .txt { font-size: .87rem; color: var(--text-2); line-height: 1.55; }
 
-  /* Sixteen tiles need grouping or the page reads as a wall. */
+  /* Twenty-three tiles need grouping or the page reads as a wall. */
   .ghead {
     display: flex; align-items: baseline; gap: 11px;
     margin: 34px 0 -6px; padding-bottom: 9px;
@@ -61,9 +61,10 @@
   <div class="eyebrow">Security architecture, one animation at a time</div>
   <h1>Concepts you can watch happen</h1>
   <p class="sub">
-    Sixteen things a security architect is expected to draw on a whiteboard. Each one starts with an
-    everyday analogy, then a step-through animation of the real mechanism — including the scenario where
-    it fails — then the version of the question an interview panel will actually ask.
+    Twenty-three things a security architect is expected to draw on a whiteboard — or defend in a
+    governance meeting. Each one starts with an everyday analogy, then a step-through animation of the real
+    mechanism, including the scenario where it fails, then the version of the question an interview panel
+    will actually ask.
   </p>
   <div class="chips">
     <span class="chip">Analogy first</span>
@@ -77,7 +78,7 @@
   <div class="h">
     <div class="num">01</div>
     <div class="ttl">Start with the analogy</div>
-    <div class="txt">A mental model you already have — a bouncer with a list, a ship's bulkheads, a call centre switchboard — before any jargon arrives.</div>
+    <div class="txt">A mental model you already have — a bouncer with a list, a ship's bulkheads, flat-pack instructions, a weather forecast — before any jargon arrives.</div>
   </div>
   <div class="h">
     <div class="num">02</div>
@@ -92,7 +93,7 @@
 </div>
 
 <div class="ghead">
-  <span class="gn">01 – 04</span>
+  <span class="gn">01 – 05</span>
   <h3>Network and infrastructure</h3>
   <span class="gd">the spine everything else hangs off</span>
 </div>
@@ -125,22 +126,22 @@
     <div class="d">Where TLS terminates decides where you can inspect anything. Plus the spoofed forwarded header, and the health check that keeps a dead server in rotation.</div>
     <div class="a">Analogy: a call centre switchboard</div>
   </a>
-</div>
 
-<div class="ghead">
-  <span class="gn">05 – 07</span>
-  <h3>Traffic inspection, application edge and availability</h3>
-  <span class="gd">where encryption and cost asymmetry bite</span>
-</div>
-
-<div class="grid">
   <a class="tile" href="tls-inspection.html">
     <div class="n">05 · Network</div>
     <div class="h">TLS inspection</div>
     <div class="d">Two encrypted sessions, plaintext in the middle, and the trust-store decision that makes it invisible. Plus what certificate pinning does to it.</div>
     <div class="a">Analogy: a mailroom that opens and reseals your post</div>
   </a>
+</div>
 
+<div class="ghead">
+  <span class="gn">06 – 07</span>
+  <h3>Application edge and availability</h3>
+  <span class="gd">where layer 7 and cost asymmetry bite</span>
+</div>
+
+<div class="grid">
   <a class="tile" href="waf.html">
     <div class="n">06 · Application</div>
     <div class="h">Web application firewall</div>
@@ -157,7 +158,7 @@
 </div>
 
 <div class="ghead">
-  <span class="gn">08, 13 – 14</span>
+  <span class="gn">08 · 13 – 14</span>
   <h3>Cloud and platform</h3>
   <span class="gd">the same ideas, with none of the same habits</span>
 </div>
@@ -208,8 +209,8 @@
 </div>
 
 <div class="ghead">
-  <span class="gn">11 – 12, 15</span>
-  <h3>Architecture and frameworks</h3>
+  <span class="gn">11 – 12 · 15</span>
+  <h3>Architecture, design and frameworks</h3>
   <span class="gd">the reasoning you are hired for</span>
 </div>
 
@@ -231,32 +232,103 @@
   <a class="tile" href="sabsa-togaf.html">
     <div class="n">15 · Frameworks</div>
     <div class="h">SABSA and TOGAF</div>
-    <div class="d">Six layers meeting the ADM phases in parallel — and what is permanently lost when security first appears at Phase D.</div>
+    <div class="d">Six layers meeting the ADM phases in parallel, a worked business attribute profile, and what is permanently lost when security first appears at Phase D.</div>
     <div class="a">Analogy: the consultant in the room while plans are drawn</div>
   </a>
 </div>
 
 <div class="ghead">
-  <span class="gn">16</span>
+  <span class="gn">16 – 18</span>
+  <h3>Governance</h3>
+  <span class="gd">the artefacts you are asked for and rarely have</span>
+</div>
+
+<div class="grid">
+  <a class="tile" href="patterns.html">
+    <div class="n">16 · Governance</div>
+    <div class="h">Reference architectures and patterns</div>
+    <div class="d">Four teams answer one question four defensible ways. Then a pattern exists and still changes nothing. Then the seven sections that make one work — with a full worked example.</div>
+    <div class="a">Analogy: publishing photographs of furniture</div>
+  </a>
+
+  <a class="tile" href="arch-governance.html">
+    <div class="n">17 · Governance</div>
+    <div class="h">Architecture governance</div>
+    <div class="d">Watch a review board become a queue by arithmetic, then watch the opposite failure — 100% approval and a clean audit trail describing diligence that never happened.</div>
+    <div class="a">Analogy: planning permission, and permitted development</div>
+  </a>
+
+  <a class="tile" href="risk.html">
+    <div class="n">18 · Governance</div>
+    <div class="h">Risk: assess, treat, accept, own</div>
+    <div class="d">Three risks all rated High, which cannot be ranked. Decompose them and one turns out to be twenty times another — then decide what to treat, transfer and accept.</div>
+    <div class="a">Analogy: "it might rain" vs a real forecast</div>
+  </a>
+</div>
+
+<div class="ghead">
+  <span class="gn">19 – 22</span>
+  <h3>Assurance</h3>
+  <span class="gd">proving it, to auditors and regulators</span>
+</div>
+
+<div class="grid">
+  <a class="tile" href="control-frameworks.html">
+    <div class="n">19 · Assurance</div>
+    <div class="h">Control frameworks and crosswalks</div>
+    <div class="d">One control lit up across NIST CSF 2.0, ISO 27001, CIS, 800-53 and PCI — then the case where all five say "mapped" and one of them fails.</div>
+    <div class="a">Analogy: five people describing one building</div>
+  </a>
+
+  <a class="tile" href="regulatory.html">
+    <div class="n">20 · Assurance</div>
+    <div class="h">Regulation as a design constraint</div>
+    <div class="d">Follow "report within six hours" as it propagates into detection latency, materiality, on-call authority and forensics. Plus RBI's 2026 framework, SEBI CSCRF and the DPDP timeline.</div>
+    <div class="a">Analogy: the ninety-second evacuation rule</div>
+  </a>
+
+  <a class="tile" href="third-party-risk.html">
+    <div class="n">21 · Assurance</div>
+    <div class="h">Third-party and concentration risk</div>
+    <div class="d">Four assessed suppliers turn out to share three unassessed dependencies, and the "second" OTP gateway uses the same carrier. Then design so a supplier failing is a degradation.</div>
+    <div class="a">Analogy: sixteen suppliers, one lorry</div>
+  </a>
+
+  <a class="tile" href="metrics.html">
+    <div class="n">22 · Assurance</div>
+    <div class="h">Metrics, KRIs and maturity</div>
+    <div class="d">Six dashboard tiles that can never deliver bad news, replaced by coverage, latency and drift — then a KRI that fires, and a number that gets worse for a good reason.</div>
+    <div class="a">Analogy: counting the times the airbag did not go off</div>
+  </a>
+</div>
+
+<div class="ghead">
+  <span class="gn">23</span>
   <h3>Emerging</h3>
   <span class="gd">the question that is new enough to be a differentiator</span>
 </div>
 
 <div class="grid">
   <a class="tile" href="mcp-agent-auth.html">
-    <div class="n">16 · Emerging</div>
+    <div class="n">23 · Emerging</div>
     <div class="h">AI agent authorisation</div>
     <div class="d">Sixteen ungoverned integrations become one policy enforcement point — then a prompt injection tries to delete every firewall rule.</div>
     <div class="a">Analogy: an intern with a supervisor, not a master keyring</div>
   </a>
 </div>
 
-<h2>If you are coming from network security</h2>
+<h2>Two reading paths</h2>
 <p>
-  The first eight concepts are deliberately ordered as a path rather than a list, because they build on
-  each other and because network depth is the part of a security architect interview that most candidates
-  cannot go deep on. If that is your background, it is your advantage — the trick is showing it as
-  architecture rather than configuration.
+  The set is ordered so the technical mechanisms come first and the governance that surrounds them comes
+  after, because governance arguments are much easier to make when you can describe the mechanism you are
+  governing. But which path you need depends entirely on which half is already your day job.
+</p>
+
+<h3>If you are coming from network security</h3>
+<p>
+  The first eight concepts build on each other, and network depth is the part of a security architect
+  interview most candidates cannot go deep on. If that is your background it is your advantage — the trick
+  is showing it as architecture rather than configuration.
 </p>
 
 <ol class="path">
@@ -270,12 +342,36 @@
   <li><a href="cloud-network.html">Cloud network security</a> — the same seven ideas with no cable, no rule order and no deny action.</li>
 </ol>
 
+<h3>If governance is the gap</h3>
+<p>
+  This is the more common gap for experienced engineers, and the more damaging one, because the
+  requirements it maps to sit high in almost every job description while being the hardest to evidence.
+  These seven are ordered as an argument rather than a syllabus: the artefact, the process that approves
+  it, the thing being managed, and then how you prove any of it.
+</p>
+
+<ol class="path">
+  <li><a href="patterns.html">Reference architectures and patterns</a> — start here. It is the single most requested artefact and the one candidates least often have.</li>
+  <li><a href="arch-governance.html">Architecture governance</a> — the policy hierarchy, the design authority, and the exception that expires. Where the pattern gets approved and deviated from.</li>
+  <li><a href="risk.html">Risk</a> — why three Highs cannot be ranked, how to decompose into ranges, and what accepting a risk properly involves.</li>
+  <li><a href="control-frameworks.html">Control frameworks and crosswalks</a> — one control in five vocabularies, and why a mapping is not an equivalence.</li>
+  <li><a href="regulatory.html">Regulation as a design constraint</a> — the requirements with numbers in them, and how far they reach into the architecture.</li>
+  <li><a href="third-party-risk.html">Third-party and concentration risk</a> — the fastest-growing area of regulation, and the weakest standard practice.</li>
+  <li><a href="metrics.html">Metrics, KRIs and maturity</a> — how you show any of the above is working, without reporting blocked attacks.</li>
+</ol>
+
+<p>
+  <a href="sabsa-togaf.html">SABSA and TOGAF</a> sits either side of both paths. It is the method that
+  connects a business requirement to a control, and it is worth reading once you have seen a pattern and a
+  risk acceptance, because its layers stop being abstract at that point.
+</p>
+
 <div class="callout info">
   <span class="t">How to actually use this</span>
   <p>
-    Do not read all sixteen in one sitting. Take one, play the animation, then close the tab and explain
-    the concept to an empty room in your own words — including the failure case. If you cannot, replay it.
-    The animation is the input; the explanation out loud is the thing that makes it stick.
+    Do not read all twenty-three in one sitting. Take one, play the animation, then close the tab and
+    explain the concept to an empty room in your own words — including the failure case. If you cannot,
+    replay it. The animation is the input; the explanation out loud is the thing that makes it stick.
   </p>
   <p>
     For the pages covering ground you already work in, invert it: read the interview section first, answer
@@ -284,7 +380,7 @@
   </p>
 </div>
 
-<h2>Why these sixteen</h2>
+<h2>Why these twenty-three</h2>
 <p>
   They are the concepts that keep appearing in security architect job descriptions and interview loops,
   and they are the ones most often learned as vocabulary rather than as mechanism. Knowing that Zero Trust
@@ -292,6 +388,13 @@
   blocks injection is not the same as knowing why it cannot see broken object-level authorisation. Knowing
   that security groups filter traffic is not the same as knowing they have no rule order and no deny
   action at all.
+</p>
+<p>
+  The same gap exists on the governance side and gets noticed less. Knowing what a design authority is, is
+  not the same as being able to say why one with a 98% approval rate is worse than none. Knowing that
+  risks are rated High, Medium and Low is not the same as being able to explain why that scale cannot rank
+  its own contents. Knowing a supplier is ISO 27001 certified is not the same as knowing to ask for the
+  scope statement.
 </p>
 <p>
   Each page is built to close that gap: see it move, then say it out loud.
@@ -314,7 +417,7 @@
   <a class="tile" href="interview-prep.html">
     <div class="n">Interview prep</div>
     <div class="h">STAR, and the question bank</div>
-    <div class="d">Why a product loop and a consulting loop test opposite things, how to build a story that survives three follow-ups, and questions across judgement, system design, behavioural and depth.</div>
+    <div class="d">Why a product loop and a consulting loop test opposite things, how to build a story that survives three follow-ups, and questions across judgement, system design, behavioural, depth and governance.</div>
     <div class="a">Practise these out loud</div>
   </a>
 
@@ -327,8 +430,9 @@
 </div>
 
 <footer class="site">
-  Built as study material for security architecture interviews. Diagrams are deliberate simplifications —
-  follow the vendor documentation linked on each page for authoritative behaviour.
+  Built as study material for security architecture interviews. Diagrams are deliberate simplifications
+  and regulatory summaries are compressed — follow the vendor documentation and primary instruments linked
+  on each page for authoritative behaviour.
 </footer>
 
 </div>

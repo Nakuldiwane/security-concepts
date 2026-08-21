@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Third-party and concentration risk — Security Concepts</title>
+<meta name="description" content="Why a questionnaire is not an assessment, how twenty suppliers can turn out to be one, what fourth-party risk means in practice, and why exit plans are now a regulated artefact under DORA and RBI's framework.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<style>
+  /* Supplier graph: your services on the left, suppliers, then what they
+     all quietly sit on. The reveal is the shared dependency. */
+  .tiers { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 9px; margin-bottom: 14px; align-items: start; }
+  .tier { min-width: 0; }
+  .tier > .th {
+    font: 700 .57rem var(--sans); letter-spacing: .09em; text-transform: uppercase;
+    color: var(--text-3); margin-bottom: 7px; text-align: center;
+  }
+  .nodes { display: flex; flex-direction: column; gap: 5px; }
+  .n {
+    border: 1px solid var(--line); border-radius: 8px; background: var(--bg-raise);
+    padding: 7px 9px; transition: all .3s var(--ease);
+  }
+  .n .nn { font-size: .68rem; color: var(--text-2); font-weight: 550; line-height: 1.3; }
+  .n .ns { font-family: var(--mono); font-size: .58rem; color: var(--text-3); margin-top: 3px; }
+  .n.on { border-color: var(--accent); background: #16233c; }
+  .n.on .ns { color: var(--accent); }
+  .n.ok2 { border-color: var(--ok); background: rgba(74,222,128,.07); } .n.ok2 .ns { color: var(--ok); }
+  .n.warn2 { border-color: var(--warn); background: rgba(251,191,36,.09); } .n.warn2 .ns { color: var(--warn); }
+  .n.bad2 { border-color: var(--bad); background: rgba(248,113,113,.1); } .n.bad2 .ns { color: var(--bad); }
+  .n.dim { opacity: .3; }
+  .n.big { border-width: 2px; }
+
+  /* Assessment vs reality columns. */
+  .cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-bottom: 13px; }
+  .cm { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--bg-raise); transition: all .3s var(--ease); }
+  .cm .cmh { font: 700 .58rem var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); margin-bottom: 7px; }
+  .cm .cmb { font-family: var(--mono); font-size: .64rem; color: var(--text-2); line-height: 1.6; min-height: 5em; }
+  .cm.claim { border-left: 3px solid var(--accent); }
+  .cm.real { border-left: 3px solid var(--warn); }
+  .cm.real .cmb { color: var(--warn); }
+  .cm.bad3 { border-left-color: var(--bad); } .cm.bad3 .cmb { color: var(--bad); }
+  .cm.good3 { border-left-color: var(--ok); } .cm.good3 .cmb { color: var(--ok); }
+
+  .stage.m-tiers .cmp, .stage.m-cmp .tiers { display: none; }
+
+  .note {
+    font-family: var(--mono); font-size: .69rem; color: var(--text-2);
+    border-top: 1px solid var(--line); padding-top: 10px; line-height: 1.7; min-height: 3.4em;
+  }
+  .note b { color: var(--accent); font-weight: 600; }
+  .note .w { color: var(--warn); } .note .g { color: var(--ok); } .note .r { color: var(--bad); }
+
+  @media (max-width: 760px) {
+    .tiers { grid-template-columns: 1fr; }
+    .cmp { grid-template-columns: 1fr; }
+    .cm .cmb { min-height: 0; }
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar"><div class="topbar-in">
+  <a class="brand" href="index.html">← Security Concepts</a>
+  <div class="spacer"></div>
+  <nav></nav>
+</div></div>
+
+<div class="wrap">
+
+<header class="page">
+  <div class="eyebrow" data-eyebrow></div>
+  <h1>Third-party and concentration risk</h1>
+  <p class="lede">
+    The fastest-growing area of security regulation, and the one where the standard practice is weakest.
+    Most organisations run a questionnaire process that measures a supplier's ability to answer
+    questionnaires, then discover during an outage that twenty independent suppliers were three, and that
+    the contract has no exit.
+  </p>
+</header>
+
+<div class="analogy">
+  <span class="tag">The analogy</span>
+  <p>
+    <strong>A restaurant with sixteen suppliers, all delivered by the same lorry.</strong>
+  </p>
+  <p>
+    The kitchen has done its due diligence properly. Sixteen separate contracts, sixteen sets of hygiene
+    certificates, two suppliers for every critical ingredient so nothing has a single point of failure.
+    On paper this is a resilient supply chain, and every individual assessment is genuinely fine.
+  </p>
+  <p>
+    Then the lorry breaks down and nothing arrives at all. Not one of the sixteen assessments asked how the
+    goods get here, because that was somebody else's contract — a supplier's supplier, which nobody
+    assessed because nobody had a relationship with it.
+  </p>
+  <p>
+    Two ideas fall straight out of this, and they are the whole page. <strong>Concentration risk</strong>:
+    counting suppliers tells you nothing, because the number that matters is how many
+    <em>independent failure modes</em> you have. And <strong>fourth-party risk</strong>: your exposure runs
+    through your suppliers to theirs, and it does not stop being your outage because it was not your
+    contract.
+  </p>
+  <p>
+    The uncomfortable third idea: the hygiene certificates were never the point. They told you each
+    supplier could produce a document, which is not the same as each supplier being safe, and says nothing
+    at all about the lorry.
+  </p>
+</div>
+
+<div class="stage-wrap">
+  <div class="scenarios" id="scenarios">
+    <button class="sc on" data-s="0">Twenty suppliers, one lorry</button>
+    <button class="sc" data-s="1">What the questionnaire measured</button>
+    <button class="sc" data-s="2">Designing for supplier failure</button>
+  </div>
+
+  <div class="stage m-tiers" id="stage">
+    <div class="tiers" id="tiers">
+      <div class="tier">
+        <div class="th">Your services</div>
+        <div class="nodes">
+          <div class="n"><div class="nn">Payments</div><div class="ns"></div></div>
+          <div class="n"><div class="nn">Onboarding</div><div class="ns"></div></div>
+          <div class="n"><div class="nn">Customer portal</div><div class="ns"></div></div>
+        </div>
+      </div>
+      <div class="tier">
+        <div class="th">Assessed suppliers</div>
+        <div class="nodes">
+          <div class="n"><div class="nn">KYC provider</div><div class="ns"></div></div>
+          <div class="n"><div class="nn">SMS / OTP gateway</div><div class="ns"></div></div>
+          <div class="n"><div class="nn">Fraud scoring SaaS</div><div class="ns"></div></div>
+          <div class="n"><div class="nn">Document storage</div><div class="ns"></div></div>
+        </div>
+      </div>
+      <div class="tier">
+        <div class="th">What they sit on</div>
+        <div class="nodes">
+          <div class="n"><div class="nn">Cloud region</div><div class="ns"></div></div>
+          <div class="n"><div class="nn">Identity provider</div><div class="ns"></div></div>
+          <div class="n"><div class="nn">Upstream aggregator</div><div class="ns"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="cmp" id="cmp">
+      <div class="cm claim"><div class="cmh">What the questionnaire said</div><div class="cmb"></div></div>
+      <div class="cm real"><div class="cmh">What was true</div><div class="cmb"></div></div>
+    </div>
+
+    <div class="note" id="note"></div>
+  </div>
+
+  <div class="controls">
+    <button class="btn primary" id="bPlay">Play</button>
+    <button class="btn" id="bPrev">Back</button>
+    <button class="btn" id="bNext">Step</button>
+    <button class="btn" id="bReset">Reset</button>
+    <div class="dots" id="dots"></div>
+  </div>
+
+  <div class="caption">
+    <div class="step-title" id="stepTitle">Ready</div>
+    <div class="step-body" id="stepBody"></div>
+  </div>
+</div>
+
+<h2>What is actually happening</h2>
+
+<p>
+  Third-party risk management as commonly practised measures the wrong thing. A questionnaire tests
+  whether a supplier has a compliance function capable of completing questionnaires. That is weakly
+  correlated with security and strongly correlated with size — which systematically penalises small
+  suppliers who may be more secure, and rewards large ones who have a team for this.
+</p>
+
+<table>
+  <thead><tr><th>What we do</th><th>What it actually tells you</th><th>Better question</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>300-question security questionnaire</td>
+      <td>That they employ someone to answer questionnaires.</td>
+      <td>"Show me your last penetration test report and the remediation status of its findings."</td>
+    </tr>
+    <tr>
+      <td>"Are you ISO 27001 certified?"</td>
+      <td>That a management system was certified within a scope they chose.</td>
+      <td>"What is the scope statement, and may I see the Statement of Applicability?" — the exclusions are the interesting part.</td>
+    </tr>
+    <tr>
+      <td>Annual reassessment</td>
+      <td>Their posture on one day a year, self-reported.</td>
+      <td>"What would you tell us about, and how fast?" — then put it in the contract.</td>
+    </tr>
+    <tr>
+      <td>Security rating from an external scanner</td>
+      <td>Their external attack surface hygiene. Genuinely useful, narrowly.</td>
+      <td>Use it as a trigger for a conversation, never as a score that gates approval.</td>
+    </tr>
+    <tr>
+      <td>SOC 2 Type II report accepted and filed</td>
+      <td>Quite a lot, if anyone reads it.</td>
+      <td>"Which exceptions did the auditor note, and what is the user entity control list?" — the second is what <em>you</em> must do for their controls to work.</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout warn">
+  <span class="t">The user entity controls list is the most-ignored page in assurance</span>
+  <p>
+    Every SOC 2 report contains a section of <strong>complementary user entity controls</strong>: things
+    the customer must do for the provider's controls to be effective. Configure SSO correctly, manage your
+    own administrators, review access, set retention. The provider's opinion is explicitly conditional on
+    them.
+  </p>
+  <p>
+    Almost nobody reads that section, which means organisations routinely file a clean report as assurance
+    while failing the conditions the report depends on. Asking for it, and mapping each item to an owner
+    on your side, is a small piece of work that few candidates will mention — and it converts a filed PDF
+    into an actual control.
+  </p>
+</div>
+
+<h3>Segmenting suppliers by what they can do to you</h3>
+
+<p>
+  Assessing every supplier equally guarantees you assess the important ones badly. The useful axis is not
+  contract value — it is <strong>what this supplier's failure or compromise does to you</strong>.
+</p>
+
+<table>
+  <thead><tr><th>Category</th><th>Example</th><th>What matters most</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><strong>Holds your data</strong></td>
+      <td>Analytics platform, CRM, document storage</td>
+      <td>Data volume and sensitivity, encryption and key custody, deletion on exit, breach notification speed, sub-processor list.</td>
+    </tr>
+    <tr>
+      <td><strong>Has access into you</strong></td>
+      <td>Managed service provider, support vendor with remote access, monitoring agent</td>
+      <td>This is the highest-risk category and often the least assessed. Privileged access, network reachability, and whether their compromise becomes your compromise.</td>
+    </tr>
+    <tr>
+      <td><strong>In your critical path</strong></td>
+      <td>Payment gateway, OTP delivery, KYC verification</td>
+      <td>Availability, not confidentiality. Their outage is your outage regardless of how secure they are.</td>
+    </tr>
+    <tr>
+      <td><strong>Runs in your users' browsers</strong></td>
+      <td>Tag manager, analytics script, chat widget</td>
+      <td>Client-side script integrity. They execute in your security context — a compromise there is effectively a compromise of your application.</td>
+    </tr>
+    <tr>
+      <td><strong>In your build pipeline</strong></td>
+      <td>CI plugin, base image, package registry, signing service</td>
+      <td>They can alter what you ship. See <a href="pipeline.html">pipeline security</a> — this is the highest-leverage attack path in the list.</td>
+    </tr>
+    <tr>
+      <td><strong>Merely commercial</strong></td>
+      <td>Office furniture, catering</td>
+      <td>Very little. Say so, and stop spending assessment effort here.</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout info">
+  <span class="t">The category people rank too low</span>
+  <p>
+    "Has access into you" is consistently under-assessed relative to "holds your data", because data
+    breaches are the thing everyone worries about. But a support vendor with standing privileged access is
+    a persistent route into your estate that bypasses most of your perimeter thinking — and several of the
+    largest incidents of the last decade came in through exactly this door.
+  </p>
+  <p>
+    The architectural answer is to stop treating vendor access as an access-management problem and treat
+    it as a <a href="zero-trust.html">Zero Trust</a> one: just-in-time rather than standing, brokered
+    through your own identity plane, session-recorded, and scoped to a system rather than a network.
+  </p>
+</div>
+
+<h3>Concentration: counting suppliers is not counting risk</h3>
+
+<p>
+  Concentration risk is where architects add value that a procurement-led process structurally cannot,
+  because it requires seeing across the estate rather than down a contract.
+</p>
+
+<table>
+  <thead><tr><th>Type</th><th>Looks like</th><th>How to find it</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><strong>Shared sub-processor</strong></td>
+      <td>Four independent SaaS vendors, all hosted in the same cloud region.</td>
+      <td>Read the sub-processor lists. They are published, and almost nobody diffs them across vendors.</td>
+    </tr>
+    <tr>
+      <td><strong>Shared upstream</strong></td>
+      <td>Two "independent" SMS gateways that both aggregate through the same carrier connection.</td>
+      <td>Ask directly. Redundancy that shares an upstream is not redundancy — this is the classic dual-supplier illusion.</td>
+    </tr>
+    <tr>
+      <td><strong>Common control plane</strong></td>
+      <td>Everything authenticates through one identity provider. Its outage is a total outage.</td>
+      <td>Trace what a single component's failure takes down. Identity is almost always the answer.</td>
+    </tr>
+    <tr>
+      <td><strong>Same code, everywhere</strong></td>
+      <td>One library or base image across every service, so one vulnerability is estate-wide.</td>
+      <td>SBOM aggregation across services — the reason SBOM is becoming a regulated artefact.</td>
+    </tr>
+    <tr>
+      <td><strong>Single human dependency</strong></td>
+      <td>One person, or one small partner, is the only party who understands a critical system.</td>
+      <td>Ask who could not go on holiday. Rarely in any register, and frequently true.</td>
+    </tr>
+    <tr>
+      <td><strong>Aggregated small acceptances</strong></td>
+      <td>Thirty accepted low risks, all hanging off the same provider.</td>
+      <td>Group your accepted <a href="risk.html">risks</a> by dependency rather than by owner. The grouping is the finding.</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout bad">
+  <span class="t">The dual-supplier illusion</span>
+  <p>
+    "We have two providers for this, so we are covered" is one of the most common false statements in
+    resilience planning. Two providers are only two failure modes if they share nothing — not the same
+    cloud region, not the same upstream carrier, not the same certificate authority, not the same
+    submarine cable, and not the same jurisdiction if the risk you are worried about is regulatory or
+    geopolitical.
+  </p>
+  <p>
+    The correct question is never "how many suppliers do we have?" but <strong>"how many independent
+    failure modes do we have, and what is the largest single thing whose failure we could not
+    absorb?"</strong> Asking it in an interview reframes the conversation from procurement to
+    architecture, which is where you want it.
+  </p>
+</div>
+
+<h3>Fourth parties, and where responsibility actually lands</h3>
+
+<p>
+  Your supplier's suppliers. You have no contract, usually no visibility, and — from your customers' and
+  your regulator's point of view — undiminished responsibility. That asymmetry is the whole problem.
+</p>
+
+<p>
+  There are only really four things you can do about it, and being able to state them plainly is a good
+  answer to a hard question:
+</p>
+
+<table>
+  <thead><tr><th>Lever</th><th>What it gets you</th><th>Limit</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Flow-down clauses</strong></td><td>Contractual obligation on your supplier to impose equivalent terms downstream.</td><td>Only as strong as their willingness and ability to enforce it. Rarely verified.</td></tr>
+    <tr><td><strong>Sub-processor transparency and notice</strong></td><td>A published list, plus notification before changes and a right to object.</td><td>The right to object is often commercially unusable — but the <em>list</em> is genuinely valuable for concentration analysis.</td></tr>
+    <tr><td><strong>Assess the material ones directly</strong></td><td>Real visibility where it matters.</td><td>Only feasible for a handful, and needs the supplier's cooperation.</td></tr>
+    <tr><td><strong>Design so it does not matter</strong></td><td>Degradation instead of outage, and no single supplier able to cause unbounded loss.</td><td>Costs engineering effort — and is the only one of the four that works when the other party is uncooperative.</td></tr>
+  </tbody>
+</table>
+
+<div class="callout ok">
+  <span class="t">The fourth lever is the architect's contribution</span>
+  <p>
+    The first three are procurement and legal instruments, and they are all forms of asking someone else
+    to be trustworthy. Only the last one is under your control: <strong>build so that a supplier failing
+    is a degradation rather than a stoppage</strong>.
+  </p>
+  <p>
+    Concretely — cache the last good response so a scoring service outage does not block onboarding; queue
+    and replay so a downstream outage becomes latency; keep a manual fallback path for a low volume of
+    high-value transactions; fail to read-only rather than failing closed. None of this appears on a
+    questionnaire, and all of it is what actually holds when the lorry breaks down.
+  </p>
+</div>
+
+<h3>Exit, which is now a regulated artefact</h3>
+
+<p>
+  Exit planning used to be a procurement nicety. It is increasingly explicit in regulation — DORA requires
+  exit strategies for critical ICT providers, and the RBI framework requires source-code escrow or
+  equivalent arrangements where source cannot be obtained. The reason is that a dependency you cannot
+  leave is not a supplier relationship; it is a structural exposure.
+</p>
+
+<table>
+  <thead><tr><th>Question</th><th>Why it is architectural, not commercial</th></tr></thead>
+  <tbody>
+    <tr><td>Can we get our data out, in a usable form, at volume?</td><td>An export API rate-limited to a thousand records an hour is not an exit path for fifty million records. Test it, do not assume it.</td></tr>
+    <tr><td>Do we still hold what we need to rebuild?</td><td>If the supplier holds the only copy of derived data — models, scores, mappings — leaving means losing capability, not just changing vendor.</td></tr>
+    <tr><td>How deeply is their interface embedded?</td><td>An abstraction layer at integration time is cheap; extracting a vendor SDK from forty services later is a programme. This is the single highest-leverage exit decision and it is made on day one.</td></tr>
+    <tr><td>Is there a stand-still period?</td><td>Continued service during transition, contracted. Without it, exit means a hard cutover under time pressure — the worst conditions for a migration.</td></tr>
+    <tr><td>What happens if <em>they</em> exit?</td><td>Insolvency, acquisition by a competitor, or withdrawal from your market. Escrow addresses part of this; a tested alternative addresses more.</td></tr>
+    <tr><td>Has anyone rehearsed it?</td><td>An untested exit plan has an unknown duration, exactly like an untested DR plan. At minimum, run the data export once.</td></tr>
+  </tbody>
+</table>
+
+<div class="callout info">
+  <span class="t">The register that regulation keeps asking for</span>
+  <p>
+    DORA's Register of Information, the RBI's third-party requirements, CSF 2.0's GV.SC category and
+    SEBI's SBOM expectations are all circling the same missing artefact: <strong>a complete, current
+    inventory of who you depend on, what each one can reach, and what happens if each one
+    stops.</strong>
+  </p>
+  <p>
+    Most organisations have a contract list in procurement, an application list in IT, and no join between
+    them. Building that join is unglamorous, and it is the single most useful thing you can do in this
+    domain — because every question above becomes answerable, and every concentration analysis becomes a
+    query instead of an investigation.
+  </p>
+</div>
+
+<h2>The interview angle</h2>
+
+<div class="callout ok">
+  <span class="t">"How would you improve our third-party risk process?"</span>
+  <p>
+    "I would change what it measures. A long questionnaire mostly tells you the supplier employs someone
+    to answer questionnaires — it correlates with their size more than their security. So first I would
+    segment suppliers by what their failure or compromise does to us: holds our data, has access into us,
+    sits in our critical path, runs in our users' browsers, or is in our build pipeline. Those need
+    genuinely different questions, and the last two are usually assessed least and matter most."
+  </p>
+  <p>
+    "Then I would do the thing a procurement-led process structurally cannot, which is look across
+    contracts instead of down them. Diff the sub-processor lists, ask the two 'independent' providers
+    whether they share an upstream, and group our accepted risks by dependency rather than by owner. That
+    is where you find that twenty suppliers are three."
+  </p>
+  <p>
+    "And I would spend the engineering effort on the one lever that does not depend on the supplier
+    cooperating: designing so their failure degrades us rather than stops us. Cache the last good
+    response, queue and replay, fail to read-only. That holds regardless of what the questionnaire said."
+  </p>
+</div>
+
+<div class="callout info">
+  <span class="t">Likely follow-ups</span>
+  <p>
+    <em>"We have two providers for this, so we are resilient."</em> — Only if they share nothing: not the
+    same region, upstream carrier, certificate authority or jurisdiction. Count independent failure modes,
+    not suppliers.
+  </p>
+  <p>
+    <em>"A supplier is ISO 27001 certified. Is that enough?"</em> — It tells you a management system was
+    certified within a scope they chose. Ask for the scope statement and the Statement of Applicability,
+    because the exclusions are the interesting part.
+  </p>
+  <p>
+    <em>"How do you handle fourth-party risk?"</em> — Flow-down clauses and sub-processor transparency
+    help but rely on others. Assess the few material ones directly, and for the rest design so their
+    failure is a degradation. That is the only lever you fully control.
+  </p>
+  <p>
+    <em>"What is in an exit plan?"</em> — A tested data export at real volume, whatever you need to
+    rebuild derived state, an abstraction boundary decided at integration time, a contracted stand-still
+    period, and a rehearsal. Untested exit plans have unknown durations.
+  </p>
+  <p>
+    <em>"Which supplier category worries you most?"</em> — Ones with standing privileged access into our
+    estate, and ones in the build pipeline. The first bypasses the perimeter; the second changes what we
+    ship.
+  </p>
+</div>
+
+<div class="prevnext" data-prevnext></div>
+
+<footer class="site">
+  Part of a security architecture study set. Regulatory references are summarised — check DORA, the RBI
+  Directions and your own sector's requirements against the primary text before relying on specifics.
+</footer>
+
+</div>
+
+<script src="assets/app.js"></script>
+<script>
+const stageEl = document.getElementById('stage');
+const svcEls  = [...document.querySelectorAll('#tiers .tier:nth-child(1) .n')];
+const supEls  = [...document.querySelectorAll('#tiers .tier:nth-child(2) .n')];
+const undEls  = [...document.querySelectorAll('#tiers .tier:nth-child(3) .n')];
+const cmEls   = [...document.querySelectorAll('#cmp .cm')];
+const noteEl  = document.getElementById('note');
+
+function mode(m) { stageEl.className = 'stage m-' + m; }
+function setNode(els, i, cls, txt) {
+  const el = els[i];
+  if (!el) return;
+  el.className = 'n' + (cls ? ' ' + cls : '');
+  if (txt !== undefined) el.querySelector('.ns').innerHTML = txt;
+}
+const svc = (i, c, t) => setNode(svcEls, i, c, t);
+const sup = (i, c, t) => setNode(supEls, i, c, t);
+const und = (i, c, t) => setNode(undEls, i, c, t);
+function col(els, spec) { spec.forEach((s, i) => setNode(els, i, s[0], s[1])); }
+
+function cm(i, cls, txt) {
+  if (!cmEls[i]) return;
+  const base = i === 0 ? 'cm claim' : 'cm real';
+  cmEls[i].className = base + (cls ? ' ' + cls : '');
+  if (txt !== undefined) cmEls[i].querySelector('.cmb').innerHTML = txt;
+}
+function note(html) { noteEl.innerHTML = html; }
+
+function reset() {
+  [svcEls, supEls, undEls].forEach((els) => els.forEach((_, i) => setNode(els, i, '', '')));
+  cm(0, '', ''); cm(1, '', '');
+  note('');
+  mode('tiers');
+}
+
+/* ---- Scenario 0: concentration ---- */
+const CONC = [
+  { title: 'Three services, four assessed suppliers',
+    body: 'Every supplier has a completed questionnaire, a current certificate and an annual reassessment. On paper this is a well-run third-party programme, and in one sense it is.',
+    apply: () => { mode('tiers'); col(svcEls, [['on','live'],['on','live'],['on','live']]); col(supEls, [['ok2','assessed'],['ok2','assessed'],['ok2','assessed'],['ok2','assessed']]); col(undEls, [['dim',''],['dim',''],['dim','']]); note('<b>4 suppliers · 4 assessments · 0 findings outstanding</b>'); } },
+  { title: 'Redundancy was designed in, deliberately',
+    body: 'Onboarding can use either the KYC provider or a manual path. OTP has a documented secondary gateway. Somebody thought about single points of failure and did the right thing.',
+    apply: () => { mode('tiers'); col(svcEls, [['on','live'],['ok2','2 paths'],['on','live']]); col(supEls, [['ok2','+ manual<br>fallback'],['ok2','+ secondary<br>gateway'],['ok2','assessed'],['ok2','assessed']]); col(undEls, [['dim',''],['dim',''],['dim','']]); note('<span class="g">No single supplier is a single point of failure.</span>'); } },
+  { title: 'Now read the sub-processor lists',
+    body: 'They are published, and almost nobody diffs them across vendors. Three of the four suppliers run in the same cloud region. That was never a question on any questionnaire, because each answer was individually true.',
+    apply: () => { mode('tiers'); col(svcEls, [['on','live'],['ok2','2 paths'],['on','live']]); col(supEls, [['warn2','region A'],['warn2','region A'],['ok2','region B'],['warn2','region A']]); und(0, 'warn2 big', '3 of 4<br>suppliers'); und(1, 'dim', ''); und(2, 'dim', ''); note('<span class="w">Shared sub-processor: one cloud region carries three suppliers.</span>'); } },
+  { title: 'And the two OTP gateways share a carrier',
+    body: 'The secondary gateway aggregates through the same upstream connection as the primary. Two contracts, two invoices, two account managers — one failure mode. This is the dual-supplier illusion, and it is extremely common.',
+    apply: () => { mode('tiers'); col(svcEls, [['on','live'],['warn2','2 paths,<br>1 upstream'],['on','live']]); col(supEls, [['warn2','region A'],['bad2','shared<br>carrier'],['ok2','region B'],['warn2','region A']]); und(0, 'warn2 big', '3 of 4'); und(2, 'bad2', 'both OTP<br>gateways'); und(1, 'dim', ''); note('<span class="r">Redundancy that shares an upstream is not redundancy.</span>'); } },
+  { title: 'Everything authenticates through one identity provider',
+    body: 'Including the manual fallback path, which requires staff to log in. The carefully designed alternative route has the same dependency as the primary — so it is not an alternative for this failure.',
+    apply: () => { mode('tiers'); col(svcEls, [['bad2','via IdP'],['bad2','via IdP'],['bad2','via IdP']]); col(supEls, [['warn2','region A'],['bad2','shared carrier'],['ok2','region B'],['warn2','region A']]); und(0, 'warn2 big', '3 of 4'); und(1, 'bad2 big', 'all services<br>+ fallback'); und(2, 'bad2', 'both OTP'); note('<span class="r">The manual fallback needs the same IdP. It is not a fallback.</span>'); } },
+  { title: 'Four suppliers, but not four failure modes',
+    body: 'The real count is three shared dependencies, none of which had an assessment, a contract or an owner — because none of them was our supplier. Counting suppliers told us nothing useful.',
+    apply: () => { mode('tiers'); col(svcEls, [['bad2','via IdP'],['bad2','via IdP'],['bad2','via IdP']]); col(supEls, [['warn2','region A'],['bad2','shared carrier'],['ok2','region B'],['warn2','region A']]); col(undEls, [['warn2 big','unassessed'],['bad2 big','unassessed'],['bad2','unassessed']]); note('<span class="r">3 unassessed shared dependencies, 0 contracts, 0 owners.</span>'); } },
+  { title: 'The question that would have found it',
+    body: 'Not "how many suppliers do we have?" but <strong>"what is the largest single thing whose failure we could not absorb?"</strong> That question reaches past the contract boundary, which is exactly where the risk was.',
+    apply: () => { mode('tiers'); col(svcEls, [['on','—'],['on','—'],['on','—']]); col(supEls, [['','—'],['','—'],['','—'],['','—']]); col(undEls, [['on big','the real<br>question'],['on big','the real<br>question'],['on','the real<br>question']]); note('<b>Count independent failure modes, not suppliers.</b>'); } },
+];
+
+/* ---- Scenario 1: what the questionnaire measured ---- */
+const QUEST = [
+  { title: 'A supplier scores well',
+    body: 'Three hundred questions, answered fully, returned in four days. Certificate attached. This is a supplier the process is designed to approve — and the process is about to be wrong.',
+    apply: () => { mode('cmp'); cm(0, '', '300/300 answered<br>ISO 27001 certified<br>SOC 2 Type II on file<br>score: 94%'); cm(1, '', 'unknown'); note('<b>Approved.</b> Now compare each claim to what was true.'); } },
+  { title: '"We are ISO 27001 certified"',
+    body: 'True. The certificate scope covers their corporate IT and their London office — not the product platform we are buying, and not the region our data will sit in. All legitimately, because scope is the applicant\u2019s choice.',
+    apply: () => { mode('cmp'); cm(0, '', 'ISO 27001 certified<br>(certificate attached)'); cm(1, '', 'scope: corporate IT<br>+ London office<br><br>NOT the product<br>platform we buy'); note('<span class="w">Ask for the scope statement. Always.</span>'); } },
+  { title: '"All data is encrypted at rest"',
+    body: 'True, with provider-managed keys the supplier can read at will. The control answers the question as written and does not address the threat we were worried about, which was the supplier itself.',
+    apply: () => { mode('cmp'); cm(0, '', 'all data encrypted<br>at rest — yes'); cm(1, '', 'provider-managed keys<br>supplier can decrypt<br>at any time<br><br>answers the question,<br>not the threat'); note('<span class="w">Encryption without key custody is not confidentiality from them.</span>'); } },
+  { title: '"We notify customers of incidents promptly"',
+    body: 'Prompt is undefined and unenforceable. Their obligation is whatever the contract says, and the contract says nothing — so in practice notification happens when their legal team is comfortable.',
+    apply: () => { mode('cmp'); cm(0, '', 'incidents notified<br>promptly — yes'); cm(1, 'bad3', 'no contractual<br>timeframe<br><br>our own regulator<br>gives us 6 hours<br>from detection'); note('<span class="r">Their "prompt" cannot satisfy our six-hour clock.</span>'); } },
+  { title: 'And the SOC 2 report has a section nobody opened',
+    body: 'Complementary user entity controls: things <em>we</em> must do for their controls to work. Configure SSO properly, manage our own admins, review access quarterly. Their auditor\u2019s opinion is explicitly conditional on all of it.',
+    apply: () => { mode('cmp'); cm(0, '', 'SOC 2 Type II<br>clean opinion<br>filed'); cm(1, 'bad3', '11 user entity<br>controls listed<br><br>none assigned<br>to anyone here'); note('<span class="r">We filed the assurance and failed its conditions.</span>'); } },
+  { title: 'Replace the questions, not the process',
+    body: 'Scope statement and Statement of Applicability. Last penetration test with remediation status. Key custody model. A contractual notification window that fits our own regulatory clock. Sub-processor list. User entity controls, each mapped to an owner on our side.',
+    apply: () => { mode('cmp'); cm(0, 'good3', 'scope + SoA<br>pen test + remediation<br>key custody model<br>notification window<br>sub-processor list<br>UEC → our owners'); cm(1, 'good3', 'six answers that<br>change a decision<br><br>and a contract that<br>fits our clock'); note('<span class="g">Six questions that matter, instead of three hundred that do not.</span>'); } },
+];
+
+/* ---- Scenario 2: design for failure ---- */
+const DESIGN = [
+  { title: 'Assume the supplier fails, because eventually one will',
+    body: 'Not compromised — just unavailable. This is far more likely than a breach and gets a fraction of the attention, because the assessment process is built around confidentiality.',
+    apply: () => { mode('tiers'); col(svcEls, [['on','live'],['on','live'],['on','live']]); col(supEls, [['bad2','OUTAGE'],['ok2','up'],['ok2','up'],['ok2','up']]); col(undEls, [['dim',''],['dim',''],['dim','']]); note('<b>KYC provider is down.</b> Not breached — just down.'); } },
+  { title: 'Today it is a full stop',
+    body: 'Onboarding calls the provider synchronously and blocks on the response. The supplier\u2019s outage is our outage, at exactly the same severity, and no amount of due diligence changed that.',
+    apply: () => { mode('tiers'); col(svcEls, [['ok2','live'],['bad2','STOPPED'],['ok2','live']]); col(supEls, [['bad2','OUTAGE'],['ok2','up'],['ok2','up'],['ok2','up']]); note('<span class="r">Synchronous and blocking: their availability is ours.</span>'); } },
+  { title: 'Cache the last good answer',
+    body: 'For a returning customer already verified, a cached result is usually acceptable for a bounded period. Most of the traffic stops depending on the call being live right now.',
+    apply: () => { mode('tiers'); col(svcEls, [['ok2','live'],['warn2','DEGRADED<br>cached'],['ok2','live']]); col(supEls, [['bad2','OUTAGE'],['ok2','up'],['ok2','up'],['ok2','up']]); note('<span class="w">Returning customers served from cache. New ones still blocked.</span>'); } },
+  { title: 'Queue and replay the rest',
+    body: 'Accept the application, tell the customer verification is pending, and process it when the provider returns. The outage becomes latency — which is a different conversation with the business entirely.',
+    apply: () => { mode('tiers'); col(svcEls, [['ok2','live'],['warn2','DEGRADED<br>queued'],['ok2','live']]); col(supEls, [['bad2','OUTAGE'],['ok2','up'],['ok2','up'],['ok2','up']]); note('<span class="w">Outage converted to latency. Nothing is lost.</span>'); } },
+  { title: 'Keep a manual path for the valuable minority',
+    body: 'A small number of high-value cases get human review. Deliberately low capacity — enough to protect revenue, not enough to become the default. This is a business decision the architecture should make possible.',
+    apply: () => { mode('tiers'); col(svcEls, [['ok2','live'],['ok2','DEGRADED<br>+ manual'],['ok2','live']]); col(supEls, [['bad2','OUTAGE'],['ok2','up'],['ok2','up'],['ok2','up']]); note('<span class="g">Bounded manual capacity for high-value cases.</span>'); } },
+  { title: 'Check the fallback does not share the dependency',
+    body: 'The manual path needs staff to log in, and the last scenario showed where that leads. If it authenticates through the same identity provider as everything else, it is not a fallback for that failure — so it needs a tested break-glass route.',
+    apply: () => { mode('tiers'); col(svcEls, [['ok2','live'],['ok2','+ manual'],['ok2','live']]); col(supEls, [['bad2','OUTAGE'],['ok2','up'],['ok2','up'],['ok2','up']]); und(1, 'warn2 big', 'break-glass<br>path tested<br>separately'); note('<span class="w">A fallback sharing the failed dependency is not a fallback.</span>'); } },
+  { title: 'And exercise the exit while nothing is wrong',
+    body: 'Export the data at real volume and time it. Confirm the integration sits behind an abstraction rather than a vendor SDK in forty services. Check the stand-still clause exists. An untested exit plan has an unknown duration.',
+    apply: () => { mode('tiers'); col(svcEls, [['ok2','resilient'],['ok2','resilient'],['ok2','resilient']]); col(supEls, [['ok2','exit tested'],['ok2','exit tested'],['ok2','exit tested'],['ok2','exit tested']]); col(undEls, [['ok2','mapped'],['ok2','mapped'],['ok2','mapped']]); note('<span class="g">Degradation not stoppage · shared dependencies mapped · exit rehearsed.</span>'); } },
+];
+
+const SETS = [CONC, QUEST, DESIGN];
+const stepper = new Stepper({ steps: SETS[0], reset, delay: 3200 });
+
+document.querySelectorAll('#scenarios .sc').forEach((b) => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('#scenarios .sc').forEach((x) => x.classList.remove('on'));
+    b.classList.add('on');
+    stepper.load(SETS[+b.dataset.s]);
+  });
+});
+</script>
+</body>
+</html>

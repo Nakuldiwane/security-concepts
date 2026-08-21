@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Regulation as a design constraint — Security Concepts</title>
+<meta name="description" content="RBI's 2026 cybersecurity Directions, SEBI CSCRF, the DPDP Act timeline, GDPR, DORA and PCI DSS 4.0.1 — treated as non-functional requirements that propagate into architecture, rather than paperwork to retrofit.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<style>
+  .req {
+    font-family: var(--mono); font-size: .73rem; color: var(--text-2);
+    border: 1px dashed var(--line); border-radius: 8px;
+    padding: 9px 12px; margin-bottom: 13px; line-height: 1.65;
+  }
+  .req b { color: var(--accent); font-weight: 600; }
+  .req .w { color: var(--warn); } .req .r { color: var(--bad); }
+
+  /* Architecture layers a single requirement reaches into. */
+  .stack { display: flex; flex-direction: column; gap: 5px; margin-bottom: 13px; }
+  .ly {
+    display: grid; grid-template-columns: 138px 1fr; gap: 13px; align-items: center;
+    border: 1px solid var(--line); border-left: 3px solid var(--line);
+    border-radius: 0 8px 8px 0; background: var(--bg-raise);
+    padding: 8px 11px; transition: all .3s var(--ease); opacity: .35;
+  }
+  .ly .lyn { font: 600 .69rem var(--sans); color: var(--text-2); }
+  .ly .lyv { font-family: var(--mono); font-size: .64rem; color: var(--text-3); line-height: 1.5; }
+  .ly.on { opacity: 1; border-left-color: var(--accent); background: #16233c; }
+  .ly.on .lyv { color: var(--accent); }
+  .ly.hit { opacity: 1; border-left-color: var(--ok); }
+  .ly.hit .lyv { color: var(--ok); }
+  .ly.gap { opacity: 1; border-left-color: var(--warn); background: rgba(251,191,36,.07); }
+  .ly.gap .lyv { color: var(--warn); }
+  .ly.brk { opacity: 1; border-left-color: var(--bad); background: rgba(248,113,113,.08); }
+  .ly.brk .lyv { color: var(--bad); }
+
+  /* Clock against a deadline. */
+  .clk { margin-bottom: 13px; }
+  .clk .bar { position: relative; height: 22px; border-radius: 5px; background: var(--bg); overflow: hidden; border: 1px solid var(--line-soft); }
+  .clk .fill { position: absolute; inset: 0 auto 0 0; width: 0; background: linear-gradient(90deg, rgba(74,222,128,.4), rgba(74,222,128,.75)); transition: width .6s var(--ease); }
+  .clk .fill.over { background: linear-gradient(90deg, rgba(248,113,113,.4), rgba(248,113,113,.8)); }
+  .clk .dl { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--warn); }
+  .clk .lab { display: flex; justify-content: space-between; font: .58rem var(--mono); color: var(--text-3); margin-top: 4px; }
+  .clk .now { font: 700 .68rem var(--mono); color: var(--text-2); }
+
+  /* Jurisdictions. */
+  .jur { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 13px; }
+  .j {
+    border: 1px solid var(--line); border-radius: 10px; background: var(--bg-raise);
+    padding: 10px 10px; transition: all .3s var(--ease); min-width: 0;
+  }
+  .j .jn { font: 700 .62rem var(--sans); color: var(--text-2); }
+  .j .jv { font-family: var(--mono); font-size: .62rem; color: var(--text-3); margin-top: 6px; line-height: 1.5; min-height: 3.6em; }
+  .j.on { border-color: var(--accent); background: #16233c; }
+  .j.ok2 { border-color: var(--ok); background: rgba(74,222,128,.07); } .j.ok2 .jv { color: var(--ok); }
+  .j.warn2 { border-color: var(--warn); background: rgba(251,191,36,.08); } .j.warn2 .jv { color: var(--warn); }
+  .j.bad2 { border-color: var(--bad); background: rgba(248,113,113,.09); } .j.bad2 .jv { color: var(--bad); }
+  .j.dim { opacity: .3; }
+
+  .stage.m-stack .jur, .stage.m-stack .clk2,
+  .stage.m-jur .stack, .stage.m-jur .clk { display: none; }
+
+  .note {
+    font-family: var(--mono); font-size: .69rem; color: var(--text-2);
+    border-top: 1px solid var(--line); padding-top: 10px; line-height: 1.7; min-height: 3.4em;
+  }
+  .note b { color: var(--accent); font-weight: 600; }
+  .note .w { color: var(--warn); } .note .g { color: var(--ok); } .note .r { color: var(--bad); }
+
+  @media (max-width: 760px) {
+    .ly { grid-template-columns: 1fr; gap: 4px; }
+    .jur { grid-template-columns: 1fr; }
+    .j .jv { min-height: 0; }
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar"><div class="topbar-in">
+  <a class="brand" href="index.html">← Security Concepts</a>
+  <div class="spacer"></div>
+  <nav></nav>
+</div></div>
+
+<div class="wrap">
+
+<header class="page">
+  <div class="eyebrow" data-eyebrow></div>
+  <h1>Regulation as a design constraint</h1>
+  <p class="lede">
+    A regulatory requirement is a non-functional requirement with legal force and a date attached. Treated
+    that way it shapes the architecture from the start; treated as paperwork it arrives six weeks before an
+    inspection and gets retrofitted badly. The interesting requirements are the ones with a
+    <em>number</em> in them, because numbers propagate.
+  </p>
+</header>
+
+<div class="analogy">
+  <span class="tag">The analogy</span>
+  <p>
+    <strong>The ninety-second rule.</strong>
+  </p>
+  <p>
+    Airworthiness rules require that a full passenger aircraft can be evacuated in ninety seconds with
+    half the exits blocked. It reads like a safety checkbox. It is actually one of the most
+    architecturally determining requirements in the entire aircraft — because it fixes how many doors you
+    need, which fixes where they go, which constrains the fuselage layout, seat pitch, aisle width and
+    cabin crew positions.
+  </p>
+  <p>
+    Nobody sensible designs the cabin and then checks the evacuation time. The number is an input.
+  </p>
+  <p>
+    Security regulation works identically, and the parallel is exact. <em>"Report material cyber incidents
+    within six hours of detection"</em> looks like a reporting obligation for the compliance team. It is
+    really a requirement on your <strong>detection latency, triage capability, severity classification,
+    on-call rota, forensic readiness and legal sign-off path</strong> — because you cannot report in six
+    hours what you will not notice for three days, and you cannot classify materiality at 3am without
+    having decided in advance what material means.
+  </p>
+  <p>
+    The candidates who read regulation as paperwork retrofit. The ones who read it as a set of numbers
+    that propagate design the system once.
+  </p>
+</div>
+
+<div class="stage-wrap">
+  <div class="scenarios" id="scenarios">
+    <button class="sc on" data-s="0">Six hours, propagated</button>
+    <button class="sc" data-s="1">Retrofit under a deadline</button>
+    <button class="sc" data-s="2">Two jurisdictions, one platform</button>
+  </div>
+
+  <div class="stage m-stack" id="stage">
+    <div class="req" id="req"></div>
+
+    <div class="clk" id="clk">
+      <div class="bar"><div class="fill" id="fill"></div><div class="dl" id="dl" style="left:100%"></div></div>
+      <div class="lab"><span>detected</span><span class="now" id="now">—</span><span>deadline</span></div>
+    </div>
+
+    <div class="stack" id="stack">
+      <div class="ly"><div class="lyn">Detection</div><div class="lyv"></div></div>
+      <div class="ly"><div class="lyn">Triage and severity</div><div class="lyv"></div></div>
+      <div class="ly"><div class="lyn">On-call and escalation</div><div class="lyv"></div></div>
+      <div class="ly"><div class="lyn">Forensic readiness</div><div class="lyv"></div></div>
+      <div class="ly"><div class="lyn">Legal and sign-off</div><div class="lyv"></div></div>
+      <div class="ly"><div class="lyn">Reporting channel</div><div class="lyv"></div></div>
+    </div>
+
+    <div class="jur" id="jur">
+      <div class="j"><div class="jn">India</div><div class="jv"></div></div>
+      <div class="j"><div class="jn">European Union</div><div class="jv"></div></div>
+      <div class="j"><div class="jn">Global platform</div><div class="jv"></div></div>
+    </div>
+
+    <div class="note" id="note"></div>
+  </div>
+
+  <div class="controls">
+    <button class="btn primary" id="bPlay">Play</button>
+    <button class="btn" id="bPrev">Back</button>
+    <button class="btn" id="bNext">Step</button>
+    <button class="btn" id="bReset">Reset</button>
+    <div class="dots" id="dots"></div>
+  </div>
+
+  <div class="caption">
+    <div class="step-title" id="stepTitle">Ready</div>
+    <div class="step-body" id="stepBody"></div>
+  </div>
+</div>
+
+<h2>What is actually happening</h2>
+
+<p>
+  Regulation arrives in three shapes, and the shape determines how you respond. Mistaking one for another
+  is the most common error — arguing risk-based judgement at a prescriptive requirement wastes everyone's
+  time, and treating an outcome-based obligation as a checklist under-delivers it.
+</p>
+
+<table>
+  <thead><tr><th>Shape</th><th>Looks like</th><th>Your job</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><strong>Outcome-based</strong></td>
+      <td>"Appropriate technical and organisational measures."</td>
+      <td>Decide what appropriate means for your risk, and be able to show the reasoning. The reasoning <em>is</em> the deliverable.</td>
+    </tr>
+    <tr>
+      <td><strong>Prescriptive</strong></td>
+      <td>"Report within six hours." "Penetration test at least annually." "MFA for all privileged access."</td>
+      <td>Meet the number. There is no risk-based argument against a stated threshold — only a compensating-control conversation if you cannot.</td>
+    </tr>
+    <tr>
+      <td><strong>Procedural / structural</strong></td>
+      <td>"A board-level committee chaired by an independent director." "The CISO shall not report to the Head of IT."</td>
+      <td>Change the organisation chart and the meeting calendar. Architecturally invisible, and often the hardest to deliver.</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout info">
+  <span class="t">The third shape is the one architects underestimate</span>
+  <p>
+    Technical people instinctively look for the control requirements and skim the governance chapters. But
+    structural requirements — reporting lines, committee composition, who may hold which role — are
+    binary, publicly verifiable, and cannot be delivered by a project. You cannot buy your way to a CISO
+    who does not report to the CIO.
+  </p>
+  <p>
+    Indian financial regulation has moved decisively in this direction, prescribing committee structures
+    and reporting relationships directly rather than leaving them to the entity. If you are interviewing
+    at a bank, expect the governance chapters to matter more than the control chapters.
+  </p>
+</div>
+
+<h2>India</h2>
+
+<h3>RBI — the 2026 consolidation</h3>
+
+<p>
+  On <strong>31 July 2026</strong> the Reserve Bank issued the <em>Reserve Bank of India (Commercial
+  Banks — Cybersecurity, Technology: Risk, Resilience and Assurance Framework) Directions, 2026</em>,
+  effective immediately. It runs to roughly 233 paragraphs across eight chapters and consolidates the
+  scattered guidance that had accumulated since the 2016 Cyber Security Framework, which it repeals.
+</p>
+
+<table>
+  <thead><tr><th>Chapter</th><th>Covers</th></tr></thead>
+  <tbody>
+    <tr><td>I · Preliminary</td><td>Applicability, definitions, and the comply-or-explain treatment of foreign banks operating through branches</td></tr>
+    <tr><td>II · Role of the Board</td><td>Board accountability for technology and cyber risk</td></tr>
+    <tr><td>III · IT Governance and Oversight</td><td>Committee structures, the CISO role, reporting cadence</td></tr>
+    <tr><td>IV · IT and Information Security Risk Management</td><td>The risk management framework itself</td></tr>
+    <tr><td>V · Baseline Cybersecurity and Resilience Requirements</td><td>The bulk of the control requirements, including third-party arrangements and cryptographic controls</td></tr>
+    <tr><td>VI · Cyber Security Operations Centre</td><td>A 24×7 CSOC with SIEM and tiered staffing</td></tr>
+    <tr><td>VII · Information Systems Audit</td><td>Risk-based IS audit, overseen by the Audit Committee of the Board</td></tr>
+    <tr><td>VIII · Repeal and Other Provisions</td><td>What it replaces and the savings provisions</td></tr>
+  </tbody>
+</table>
+
+<p>
+  The numbers and structural requirements worth knowing, because these are the propagating ones:
+</p>
+
+<table>
+  <thead><tr><th>Requirement</th><th>What it forces</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><strong>Incident reporting within six hours of detection</strong>, on the RBI's DAKSH supervisory platform, with CERT-In also notified</td>
+      <td>Detection latency, a pre-agreed materiality definition, an on-call path that reaches a decision-maker at night, and a rehearsed submission route. This is the requirement that reaches furthest into the architecture.</td>
+    </tr>
+    <tr>
+      <td><strong>Board-level IT Strategy Committee</strong>, plus an IT Steering Committee and an Information Security Committee with distinct mandates</td>
+      <td>Organisational design, not engineering. Three bodies, non-overlapping remits, defined membership.</td>
+    </tr>
+    <tr>
+      <td><strong>CISO independence</strong> — reporting to the executive overseeing risk, not to the Head of IT, with no business targets, and a permanent invitee to the technology committees</td>
+      <td>A reporting-line change and a remuneration change. Structurally simple, politically hard, and trivially auditable.</td>
+    </tr>
+    <tr>
+      <td><strong>24×7 Cyber Security Operations Centre</strong> with SIEM and tiered analyst staffing</td>
+      <td>Log coverage, retention, staffing model, and a build-or-outsource decision with its own third-party risk.</td>
+    </tr>
+    <tr>
+      <td><strong>VA at least half-yearly, PT at least annually</strong> for critical and internet-facing systems</td>
+      <td>An asset inventory good enough to know what is critical and internet-facing — which is usually the real gap.</td>
+    </tr>
+    <tr>
+      <td><strong>DR drills at least half-yearly</strong>, with near-zero RPO targeted for critical systems</td>
+      <td>Synchronous or near-synchronous replication, and a tested failover rather than a documented one. RPO targets are the most expensive line in the whole framework.</td>
+    </tr>
+    <tr>
+      <td><strong>Third-party accountability</strong> — right to audit, RBI inspection access, source-code escrow where source cannot be obtained</td>
+      <td>Contract clauses you must secure <em>before</em> signing, which makes this a procurement-gate design problem.</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout warn">
+  <span class="t">Two scoping details that are easy to get wrong</span>
+  <p>
+    The 2026 Directions apply to <strong>commercial banks</strong>. Small finance banks, payments banks,
+    local area banks and NBFCs are not in the same instrument — NBFCs continue under the April 2024
+    IT Governance, Risk, Controls and Assurance Directions, and the Reserve Bank's consistent pattern has
+    been to extend bank requirements to other regulated entities later. So "which instrument applies to
+    us?" is a real question with a specific answer, and getting it right in an interview at a bank is
+    worth more than reciting control lists.
+  </p>
+  <p>
+    Second, the third-party paragraphs in Chapter V apply only to arrangements <em>not</em> already covered
+    by the Reserve Bank's outsourcing Directions. Two instruments, a boundary between them, and you need
+    to know which side a given supplier falls on.
+  </p>
+</div>
+
+<h3>SEBI — the CSCRF, and the tier that decides everything</h3>
+
+<p>
+  SEBI's Cybersecurity and Cyber Resilience Framework, issued <strong>20 August 2024</strong>, did for the
+  securities market what the RBI framework later did for banks: replaced entity-specific circulars with
+  one consolidated, audit-grade document covering roughly twenty-two categories of regulated entity.
+</p>
+
+<p>
+  Its defining feature is <strong>graded obligation</strong>. Entities fall into five bands — Market
+  Infrastructure Institutions, Qualified REs, Mid-size, Small-size and Self-certification — and the band
+  determines what you test, how often, and who is allowed to test it. Practical consequences:
+</p>
+
+<table>
+  <thead><tr><th>Mechanism</th><th>What it means architecturally</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Tier determines cadence</strong> — VAPT, cyber audit, red teaming, threat hunting and cyber drills all scale with band</td><td>Your compliance calendar is a function of your size, and crossing a threshold changes your obligations. Worth modelling before you grow into it.</td></tr>
+    <tr><td><strong>CERT-In empanelled auditors</strong> for VAPT</td><td>You cannot self-assess. Auditor availability becomes a scheduling constraint, and findings have a fixed remediation window.</td></tr>
+    <tr><td><strong>SOC coverage mandatory</strong>, via own SOC, group SOC or a Market SOC for smaller entities</td><td>A genuine build-versus-join decision, with SOC efficacy submissions either way.</td></tr>
+    <tr><td><strong>Cyber Capability Index</strong> for the top bands, assessed periodically</td><td>A scored maturity measure reported to the regulator — see <a href="metrics.html">metrics and maturity</a>.</td></tr>
+    <tr><td><strong>SBOM expectations</strong></td><td>Software inventory becomes a regulated artefact, which links this to <a href="pipeline.html">pipeline security</a>.</td></tr>
+    <tr><td><strong>RTO and RPO targets</strong> for the top bands</td><td>Recovery objectives set by a regulator rather than negotiated internally.</td></tr>
+  </tbody>
+</table>
+
+<h3>DPDP — the Act, the Rules, and where the clock stands</h3>
+
+<p>
+  The Digital Personal Data Protection Act received assent in 2023 but had no operative rules until the
+  <strong>DPDP Rules were notified on 13 November 2025</strong>, which started a phased commencement over
+  eighteen months.
+</p>
+
+<table>
+  <thead><tr><th>Date</th><th>What commences</th></tr></thead>
+  <tbody>
+    <tr><td><strong>13 Nov 2025</strong></td><td>Institutional provisions. The Data Protection Board is established; rule-making machinery live.</td></tr>
+    <tr><td><strong>13 Nov 2026</strong></td><td>The Consent Manager framework — registration and obligations for consent managers.</td></tr>
+    <tr><td><strong>May 2027</strong></td><td>The substantive regime: notice and consent, legitimate uses, children's data, Significant Data Fiduciary obligations, data principal rights, breach reporting, penalties.</td></tr>
+  </tbody>
+</table>
+
+<div class="callout ok">
+  <span class="t">Why the timing is an interview advantage right now</span>
+  <p>
+    As of today the Consent Manager milestone is a few months away and the substantive obligations are
+    under a year out. That makes 2026 the build year, and it makes DPDP a live design conversation rather
+    than a future one — which is exactly the sort of currency that distinguishes a candidate.
+  </p>
+  <p>
+    It also gives you a precise, checkable thing to say instead of a vague one. "DPDP is coming" is what
+    everyone says. "The Rules were notified in November 2025, consent managers commence this November, and
+    the substantive obligations land in May 2027 — so the architecture work that has to be finished first
+    is data discovery and retention, because you cannot honour erasure requests against systems you have
+    not inventoried" is what someone who has planned for it says.
+  </p>
+</div>
+
+<p>
+  Architecturally, DPDP pushes hardest on things that are painful to retrofit:
+  <strong>knowing where personal data is</strong> (you cannot honour rights over data you cannot find),
+  <strong>consent as a queryable state</strong> rather than a signature in a document store,
+  <strong>retention and erasure</strong> as an enforced lifecycle rather than a policy,
+  <strong>breach notification</strong> within defined timelines, and — for Significant Data Fiduciaries —
+  additional obligations including audit and impact assessment. Consent as a system of record, with an API
+  every application checks, is the design that ages well; consent captured per-application is the one that
+  becomes a migration project.
+</p>
+
+<h2>Beyond India</h2>
+
+<table>
+  <thead><tr><th>Instrument</th><th>Status</th><th>What it forces in the architecture</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><strong>GDPR</strong></td>
+      <td>In force since 2018</td>
+      <td>Lawful basis per processing purpose, data subject rights within a month, 72-hour breach notification to the supervisory authority, data protection by design, and a lawful transfer mechanism for anything leaving the EEA.</td>
+    </tr>
+    <tr>
+      <td><strong>DORA</strong></td>
+      <td>Applies since 17 January 2025; enforcement active</td>
+      <td>ICT risk management for EU financial entities, a maintained <em>Register of Information</em> on ICT third parties, incident classification and reporting, exit strategies for critical providers, and threat-led penetration testing on a multi-year cycle. Reaches non-EU providers serving EU firms.</td>
+    </tr>
+    <tr>
+      <td><strong>NIS2</strong></td>
+      <td>Transposed nationally, with dates varying by member state</td>
+      <td>Baseline security measures and incident reporting for essential and important entities across many sectors, with management accountability that can attach personally.</td>
+    </tr>
+    <tr>
+      <td><strong>PCI DSS 4.0.1</strong></td>
+      <td>The only active version. All 51 future-dated requirements mandatory since 31 March 2025</td>
+      <td>Prescriptive controls inside the cardholder data environment: MFA, targeted risk analyses, client-side script integrity, six-monthly access reviews. A successor is in early development with no announced date.</td>
+    </tr>
+    <tr>
+      <td><strong>SOC 2</strong></td>
+      <td>Not regulation — an attestation standard, usually customer-driven</td>
+      <td>A Type II opinion covers control <em>operating effectiveness over a period</em>, so evidence continuity matters more than point-in-time configuration.</td>
+    </tr>
+    <tr>
+      <td><strong>EU AI Act</strong></td>
+      <td>Phased. General-purpose AI and transparency obligations began applying in August 2026; high-risk system obligations were deferred to December 2027 and August 2028 depending on the category</td>
+      <td>Inventory of AI systems, classification by risk category, transparency to users, and documentation. Relevant to anyone shipping AI features into the EU — see <a href="mcp-agent-auth.html">AI agent authorisation</a>.</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout info">
+  <span class="t">The pattern across all of them</span>
+  <p>
+    Notice how much of the recent regulation is about <strong>third parties and resilience</strong> rather
+    than perimeter controls. DORA's Register of Information, the RBI's right-to-audit and escrow clauses,
+    CSF 2.0's new supply chain category, SEBI's SBOM expectations — these all point the same way, and they
+    all require an artefact most organisations do not have: a complete, current inventory of who they
+    depend on and what would happen if each one stopped.
+  </p>
+  <p>
+    That is the subject of <a href="third-party-risk.html">third-party and concentration risk</a>, and it
+    is the highest-probability growth area in this whole field.
+  </p>
+</div>
+
+<h3>Translating obligation into design</h3>
+
+<p>
+  This table is the actual work, and being able to produce it on demand is what makes a security architect
+  useful in a regulated environment rather than merely compliant.
+</p>
+
+<table>
+  <thead><tr><th>Obligation</th><th>Naive response</th><th>Architectural response</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>Report incidents within six hours</td>
+      <td>Write an incident reporting procedure</td>
+      <td>Reduce detection latency until six hours is achievable; pre-classify materiality thresholds; give on-call authority to start the clock without waking an executive; rehearse the submission quarterly</td>
+    </tr>
+    <tr>
+      <td>Near-zero RPO for critical systems</td>
+      <td>Buy more backup</td>
+      <td>Synchronous replication for the systems that genuinely need it, an explicit tiering of everything else, and a tested failover — because an untested DR plan has an unknown RPO, not a documented one</td>
+    </tr>
+    <tr>
+      <td>Honour erasure requests</td>
+      <td>Add a delete button</td>
+      <td>Data inventory and lineage first; then retention enforced at the store rather than by application logic; then propagation to backups, logs, caches and analytics extracts — which is where every such project actually stalls</td>
+    </tr>
+    <tr>
+      <td>Data localisation</td>
+      <td>Open a region</td>
+      <td>Decide what is genuinely local — storage, processing, keys, operational access — because "data in India" with support engineers reading it from elsewhere may not satisfy the obligation</td>
+    </tr>
+    <tr>
+      <td>Right to audit your suppliers</td>
+      <td>Add a clause to the template</td>
+      <td>A procurement gate that blocks signature without it, and a mechanism to actually exercise it — an unexercised right is evidence of nothing</td>
+    </tr>
+    <tr>
+      <td>Segregation of duties in change</td>
+      <td>Require a second approver</td>
+      <td>Enforce deployer-is-not-approver in the pipeline, so the control is structural rather than procedural, and its evidence is a query — see <a href="pipeline.html">pipeline security</a></td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout warn">
+  <span class="t">The residency question that catches people</span>
+  <p>
+    Data localisation obligations are usually written about the data, but the hard part is the
+    <em>access</em>. A database physically in-country, administered by a support team in another
+    jurisdiction, with backups replicated for durability and telemetry flowing to a vendor's global
+    platform, may well not satisfy a localisation requirement — and none of those flows appear on an
+    architecture diagram.
+  </p>
+  <p>
+    So the practical design question is not "where is the data" but <strong>"who can reach it, from where,
+    and what leaves as a side effect"</strong>. Logs, metrics, crash dumps, support tooling and
+    third-party SDKs are where residency commitments quietly break.
+  </p>
+</div>
+
+<h3>Living with a regulator</h3>
+
+<p>
+  A few positions that are worth holding, and which mark out people who have been through an inspection
+  rather than read about one:
+</p>
+
+<table>
+  <thead><tr><th>Idea</th><th>Why it matters</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><strong>Comply or explain is a real option, used properly</strong></td>
+      <td>Some frameworks explicitly allow a reasoned explanation instead of literal compliance — for instance for foreign bank branches in the RBI framework. A well-argued explanation with compensating controls is legitimate; silence is not.</td>
+    </tr>
+    <tr>
+      <td><strong>Self-identified gaps are treated differently from discovered ones</strong></td>
+      <td>A gap you have documented, with an owner, a plan and a date, is a managed issue. The same gap found by an inspector is a finding about your control environment <em>and</em> your governance.</td>
+    </tr>
+    <tr>
+      <td><strong>Evidence is a series, not a snapshot</strong></td>
+      <td>Consolidated frameworks are deliberately built around recurring artefacts — audits, drills, index assessments, efficacy submissions. Compliance is demonstrated by a cadence you can show, not a state you assert.</td>
+    </tr>
+    <tr>
+      <td><strong>Paragraph-level traceability beats narrative</strong></td>
+      <td>When a framework is 233 numbered paragraphs, the useful internal artefact maps each paragraph to a control, an owner and an evidence source. That is a crosswalk — see <a href="control-frameworks.html">control frameworks</a>.</td>
+    </tr>
+    <tr>
+      <td><strong>Prescriptive frameworks reduce your design freedom, and that is fine</strong></td>
+      <td>Arguing risk-based judgement against a stated threshold reads as inexperience. Spend the argument where it is available — on outcome-based requirements — and meet the numbers elsewhere.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>The interview angle</h2>
+
+<div class="callout ok">
+  <span class="t">"A new regulation lands with a six-month deadline. Walk me through your approach."</span>
+  <p>
+    "First I separate it into three kinds of requirement, because they need different responses.
+    Prescriptive ones with numbers I treat as non-functional requirements and put straight into the
+    backlog — there is nothing to debate. Outcome-based ones I need to form and document a position on,
+    because the reasoning is the deliverable. Structural ones — committees, reporting lines — I escalate
+    immediately, because they take longest and no project can deliver them."
+  </p>
+  <p>
+    "Then I do paragraph-level traceability: every requirement mapped to an existing control, an owner and
+    an evidence source. Most of it is usually already covered, and that exercise tells me the real gap
+    list in a fortnight rather than four months of workshops."
+  </p>
+  <p>
+    "Then I look for the requirements that propagate. A six-hour reporting obligation is not a reporting
+    project — it is a detection-latency requirement, a materiality definition, an on-call authority
+    question and a rehearsal. Those are the ones I want engineering time on early. And I would document
+    the gaps I cannot close in six months with owners and dates, because a self-identified gap with a plan
+    is a managed issue, and the same gap found by an inspector is a finding about my governance as well as
+    my controls."
+  </p>
+</div>
+
+<div class="callout info">
+  <span class="t">Likely follow-ups</span>
+  <p>
+    <em>"What changed in Indian banking regulation recently?"</em> — The RBI consolidated a decade of
+    scattered cyber and IT guidance into one framework in July 2026, effective immediately, repealing the
+    2016 framework. It prescribes governance structure directly: a board-level IT Strategy Committee, a
+    CISO outside the IT reporting line with no business targets, a 24×7 CSOC, and six-hour incident
+    reporting on DAKSH.
+  </p>
+  <p>
+    <em>"Where does DPDP stand?"</em> — Rules notified November 2025, phased over eighteen months. Consent
+    managers this November, substantive obligations in May 2027. The work that has to happen first is data
+    discovery and retention.
+  </p>
+  <p>
+    <em>"Is PCI 4.0 fully in force?"</em> — Yes. 4.0.1 is the only active version and all the
+    future-dated requirements became mandatory on 31 March 2025. There is no remaining best-practice
+    carve-out.
+  </p>
+  <p>
+    <em>"Data must stay in India. What do you actually do?"</em> — Decide what local means across storage,
+    processing, keys and operational access, then hunt the side channels: backups, telemetry, crash dumps,
+    support tooling and third-party SDKs. Residency usually breaks in the flows nobody diagrams.
+  </p>
+  <p>
+    <em>"Two regulators want incompatible things. How do you resolve it?"</em> — Implement to the stricter
+    where they merely differ in degree. Where they genuinely conflict — localisation against a transfer
+    obligation — it is a legal question with an architectural answer, usually separating the data planes
+    so each jurisdiction's rule applies to its own, and escalating rather than quietly picking one.
+  </p>
+</div>
+
+<div class="prevnext" data-prevnext></div>
+
+<footer class="site">
+  Part of a security architecture study set, current as at August 2026. Regulatory positions change and
+  summaries here are deliberately compressed — verify against the primary instrument before relying on
+  any specific paragraph, threshold or date.
+</footer>
+
+</div>
+
+<script src="assets/app.js"></script>
+<script>
+const stageEl = document.getElementById('stage');
+const reqEl   = document.getElementById('req');
+const lyEls   = [...document.querySelectorAll('#stack .ly')];
+const jEls    = [...document.querySelectorAll('#jur .j')];
+const fillEl  = document.getElementById('fill');
+const nowEl   = document.getElementById('now');
+const noteEl  = document.getElementById('note');
+
+function mode(m) { stageEl.className = 'stage m-' + m; }
+function req(html) { reqEl.innerHTML = html; }
+function ly(i, cls, txt) {
+  if (!lyEls[i]) return;
+  lyEls[i].className = 'ly' + (cls ? ' ' + cls : '');
+  if (txt !== undefined) lyEls[i].querySelector('.lyv').innerHTML = txt;
+}
+function lys(spec) { spec.forEach((s, i) => ly(i, s[0], s[1])); }
+function jur(i, cls, txt) {
+  if (!jEls[i]) return;
+  jEls[i].className = 'j' + (cls ? ' ' + cls : '');
+  if (txt !== undefined) jEls[i].querySelector('.jv').innerHTML = txt;
+}
+function jurs(spec) { spec.forEach((s, i) => jur(i, s[0], s[1])); }
+/* pct is elapsed against the six-hour deadline; over 100 turns the bar red. */
+function clock(pct, label) {
+  fillEl.style.width = Math.min(100, pct) + '%';
+  fillEl.className = 'fill' + (pct > 100 ? ' over' : '');
+  nowEl.textContent = label;
+}
+function note(html) { noteEl.innerHTML = html; }
+
+function reset() {
+  req('');
+  lyEls.forEach((_, i) => ly(i, '', ''));
+  jEls.forEach((_, i) => jur(i, '', ''));
+  clock(0, '—');
+  note('');
+  mode('stack');
+}
+
+const R6 = '<b>RBI Directions 2026:</b> report material cyber incidents on DAKSH <b>within six hours of detection</b>, and notify CERT-In.';
+
+/* ---- Scenario 0: how far one number reaches ---- */
+const PROPAGATE = [
+  { title: 'One sentence, and it looks like a compliance task',
+    body: 'It mentions a platform, a timeframe and another body to notify. Nothing in the wording suggests engineering work, which is exactly why it gets filed with the compliance team.',
+    apply: () => { mode('stack'); req(R6); lyEls.forEach((_, i) => ly(i, '', '')); clock(0, 'T+0'); note('<b>Reads as:</b> a reporting procedure.'); } },
+  { title: 'The clock starts at detection, not at report',
+    body: 'Read it precisely: six hours <em>from detection</em>. So every hour you spend not noticing is free, and every hour after you notice is spent. That single reading changes what you have to build.',
+    apply: () => { mode('stack'); req(R6); ly(0, 'on', 'the clock starts here'); clock(4, 'T+15m'); note('<b>Detection is the trigger.</b> Everything downstream is inside the window.'); } },
+  { title: 'Detection latency is now a regulated parameter',
+    body: 'If mean time to detect is three days, the obligation is unmeetable regardless of how good the reporting procedure is. Log coverage, alert tuning and the CSOC — required elsewhere in the same framework — are what make this achievable.',
+    apply: () => { mode('stack'); req(R6); ly(0, 'hit', 'MTTD must be well<br>inside the window'); clock(8, 'T+30m'); note('<b>Coverage and tuning</b> become compliance-relevant, not just useful.'); } },
+  { title: 'Then: is this material? Decided at 3am',
+    body: 'Materiality has to be pre-defined, because nobody makes a good classification judgement at three in the morning under time pressure. A decision table agreed in advance is the control here.',
+    apply: () => { mode('stack'); req(R6); ly(0, 'hit', 'MTTD inside window'); ly(1, 'on', 'materiality thresholds<br>agreed in advance'); clock(20, 'T+1h10m'); note('<span class="w">Undefined materiality burns the window in debate.</span>'); } },
+  { title: 'Who is allowed to start the clock?',
+    body: 'If the on-call engineer must wake an executive for authority to report, you have added an hour of politics to a six-hour budget. Delegated authority to notify, with the executive informed rather than consulted, is the design.',
+    apply: () => { mode('stack'); req(R6); ly(0, 'hit', 'MTTD inside window'); ly(1, 'hit', 'thresholds agreed'); ly(2, 'on', 'on-call has authority<br>to notify'); clock(38, 'T+2h20m'); note('<b>Delegated authority</b> — inform the executive, do not wait for them.'); } },
+  { title: 'Forensic readiness, or you report almost nothing',
+    body: 'A submission needs scope: what was affected, when it started, whether it is contained. Without retained logs and a way to snapshot a compromised host quickly, you file a report that says very little and invites follow-up.',
+    apply: () => { mode('stack'); req(R6); lys([['hit','MTTD inside window'],['hit','thresholds agreed'],['hit','on-call authority'],['on','retention + rapid<br>snapshot capability'],['',''],['','']]); clock(58, 'T+3h30m'); note('<b>Retention and imaging</b> decide whether the report has content.'); } },
+  { title: 'Legal sign-off runs in parallel, not in series',
+    body: 'Regulatory notification, CERT-In, possibly data protection notification and customer communication all have different thresholds and clocks. Sequencing them serially guarantees a breach of the tightest one.',
+    apply: () => { mode('stack'); req(R6); lys([['hit','MTTD inside window'],['hit','thresholds agreed'],['hit','on-call authority'],['hit','forensics ready'],['on','parallel tracks,<br>pre-drafted'],['','']]); clock(76, 'T+4h35m'); note('<span class="w">Parallel clocks. Serial handling breaks the tightest one.</span>'); } },
+  { title: 'And the channel itself has to be rehearsed',
+    body: 'Credentials for the supervisory platform, a named submitter, a tested template. Discovering during an incident that nobody has working access is a common and entirely avoidable failure.',
+    apply: () => { mode('stack'); req(R6); lys([['hit','MTTD inside window'],['hit','thresholds agreed'],['hit','on-call authority'],['hit','forensics ready'],['hit','parallel tracks'],['on','access tested<br>quarterly']]); clock(88, 'T+5h15m'); note('<span class="g">Reported at T+5h15m. Inside the window, with content.</span>'); } },
+  { title: 'Six layers of architecture from one sentence',
+    body: 'None of this was a reporting procedure. That is what "regulation as a design constraint" means — and it is why the requirements with numbers in them are the ones to read first.',
+    apply: () => { mode('stack'); req(R6); lys([['hit','MTTD inside window'],['hit','thresholds agreed'],['hit','on-call authority'],['hit','forensics ready'],['hit','parallel tracks'],['hit','access tested']]); clock(88, 'T+5h15m'); note('<span class="g">One prescriptive number · six architectural consequences.</span>'); } },
+];
+
+/* ---- Scenario 1: the retrofit ---- */
+const RETRO = [
+  { title: 'Same requirement, discovered eight weeks out',
+    body: 'It was in the framework all along. It reached the security team as a line in a compliance gap report, which is how propagating requirements usually arrive.',
+    apply: () => { mode('stack'); req(R6 + ' <span class="r">Eight weeks to demonstrate capability.</span>'); lyEls.forEach((_, i) => ly(i, '', '')); clock(0, 'T+0'); note('<span class="w">Eight weeks. The procedure is the easy part.</span>'); } },
+  { title: 'The procedure gets written in two days',
+    body: 'A clear document with roles, a flowchart and a template. It looks like the requirement is met, and on paper it is. Nothing has been tested.',
+    apply: () => { mode('stack'); req(R6); lys([['','' ],['','' ],['','' ],['','' ],['hit','procedure written'],['hit','template ready']]); clock(0, 'T+0'); note('<b>Documented.</b> Now run an exercise against it.'); } },
+  { title: 'The exercise: detection took three days',
+    body: 'The scenario was a credential compromise in a system whose logs were never onboarded. Six hours from detection is trivially met — detection is the problem, and no procedure touches it.',
+    apply: () => { mode('stack'); req(R6); lys([['brk','MTTD 3 days —<br>logs not onboarded'],['','' ],['','' ],['','' ],['hit','procedure written'],['hit','template ready']]); clock(140, 'T+3 days'); note('<span class="r">The window was never the constraint. Detection was.</span>'); } },
+  { title: 'And nobody could say whether it was material',
+    body: 'Two hours of the simulated window went on a call debating whether this counted. Everyone was reasonable; nothing had been decided in advance.',
+    apply: () => { mode('stack'); req(R6); lys([['brk','MTTD 3 days'],['brk','2h lost to<br>materiality debate'],['','' ],['','' ],['hit','procedure written'],['hit','template ready']]); clock(160, 'T+3d 2h'); note('<span class="r">Undefined materiality burns the budget before you start.</span>'); } },
+  { title: 'The submission had nothing in it',
+    body: 'Logs for the affected system had a seven-day retention and the host had already been rebuilt. The report could state that something happened and almost nothing else — which invites exactly the follow-up you least want.',
+    apply: () => { mode('stack'); req(R6); lys([['brk','MTTD 3 days'],['brk','materiality debate'],['gap','escalation slow'],['brk','logs gone,<br>host rebuilt'],['hit','procedure written'],['gap','filed, thin']]); clock(180, 'over'); note('<span class="r">Compliant-looking process, uninformative report.</span>'); } },
+  { title: 'Eight weeks buys the paperwork, not the capability',
+    body: 'Log onboarding, retention changes, a materiality decision table, delegated authority and a rehearsal are quarters of work, not weeks. This is the cost of reading regulation late — and the argument for reading the numbers first.',
+    apply: () => { mode('stack'); req(R6); lys([['brk','needs log onboarding'],['gap','needs decision table'],['gap','needs delegation'],['brk','needs retention'],['hit','procedure written'],['gap','needs rehearsal']]); clock(180, 'over'); note('<span class="w">Retrofit cost ≫ design-in cost. Every time.</span>'); } },
+];
+
+/* ---- Scenario 2: two jurisdictions ---- */
+const JURIS = [
+  { title: 'One platform, customers in two regions',
+    body: 'A single multi-tenant service with Indian and EU customers. Both jurisdictions regulate it, and neither cares that the other exists.',
+    apply: () => { mode('jur'); jurs([['on','personal data<br>+ financial<br>obligations'],['on','GDPR<br>+ DORA if<br>in scope'],['','one codebase,<br>one data<br>platform']]); note('<b>Two regimes, one system.</b>'); } },
+  { title: 'They agree more than they differ',
+    body: 'Breach notification, access control, supplier oversight, encryption, retention limits. Most of the control set is common — which is the reassuring part, and why a single control record with multiple references works.',
+    apply: () => { mode('jur'); jurs([['ok2','breach reporting<br>access control<br>supplier audit'],['ok2','breach reporting<br>access control<br>supplier register'],['ok2','one control set<br>satisfies both']]); note('<span class="g">Common core: build once, reference twice.</span>'); } },
+  { title: 'Then the clocks differ',
+    body: 'GDPR gives 72 hours to the supervisory authority. The Indian financial framework gives six hours from detection. These are not reconcilable by choosing one.',
+    apply: () => { mode('jur'); jurs([['warn2','6 hours<br>from detection'],['warn2','72 hours<br>to supervisor'],['warn2','tightest clock<br>governs the<br>capability']]); note('<span class="w">Build to the tightest. The others then come free.</span>'); } },
+  { title: 'And residency genuinely conflicts',
+    body: 'Localisation expectations pull data and operations into India; the EU restricts transfers out without a lawful mechanism. A single global datastore cannot satisfy both — this is a structural conflict, not a policy preference.',
+    apply: () => { mode('jur'); jurs([['bad2','keep local:<br>storage, keys,<br>admin access'],['bad2','no transfer out<br>without lawful<br>mechanism'],['bad2','single global<br>store fails<br>both']]); note('<span class="r">Not resolvable by a clause. It is an architecture decision.</span>'); } },
+  { title: 'Separate the data planes, share the control plane',
+    body: 'Regional data planes, each with local storage, local keys and local operational access. One shared control plane carrying configuration, policy and aggregate telemetry — never records. The cost is real: two of several things, forever.',
+    apply: () => { mode('jur'); jurs([['ok2','India plane:<br>local store,<br>local KMS'],['ok2','EU plane:<br>local store,<br>local KMS'],['ok2','shared control<br>plane — config<br>+ aggregates']]); note('<span class="g">Data local, control global.</span> Duplication is the price.'); } },
+  { title: 'Now audit the side channels, which is where it breaks',
+    body: 'Backups replicated for durability, telemetry to a vendor platform, crash dumps, and the support team reading production from a third country. None of these appear on the architecture diagram, and every one can invalidate a residency commitment.',
+    apply: () => { mode('jur'); jurs([['warn2','backups?<br>telemetry?<br>support access?'],['warn2','SDKs?<br>crash dumps?<br>analytics?'],['warn2','the flows<br>nobody<br>diagrams']]); note('<span class="w">Residency breaks in logs, backups, telemetry and support paths.</span>'); } },
+  { title: 'What you can honestly promise',
+    body: 'A defensible position: records never leave the region; keys never leave; operational access is from within the region with break-glass logged and reviewed; only aggregates and configuration cross. Say precisely that — not "we are compliant".',
+    apply: () => { mode('jur'); jurs([['ok2','records: never<br>keys: never<br>access: in-region'],['ok2','records: never<br>keys: never<br>access: in-region'],['ok2','crosses: config<br>+ aggregates<br>only']]); note('<span class="g">A precise commitment beats a compliance claim.</span>'); } },
+];
+
+const SETS = [PROPAGATE, RETRO, JURIS];
+const stepper = new Stepper({ steps: SETS[0], reset, delay: 3200 });
+
+document.querySelectorAll('#scenarios .sc').forEach((b) => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('#scenarios .sc').forEach((x) => x.classList.remove('on'));
+    b.classList.add('on');
+    stepper.load(SETS[+b.dataset.s]);
+  });
+});
+</script>
+</body>
+</html>

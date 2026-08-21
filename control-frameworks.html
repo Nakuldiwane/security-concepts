@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Control frameworks and crosswalks — Security Concepts</title>
+<meta name="description" content="NIST CSF 2.0, ISO 27001:2022, CIS Controls v8.1, NIST SP 800-53 and CSA CCM — what each is actually for, how one control maps across all of them, and why mapping ability matters more than certification in most job descriptions.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<style>
+  /* One control, lit up across five frameworks. */
+  .fw { display: grid; grid-template-columns: repeat(5, 1fr); gap: 7px; margin-bottom: 14px; }
+  .f {
+    border: 1px solid var(--line); border-radius: 10px;
+    background: var(--bg-raise); padding: 10px 8px;
+    transition: all .3s var(--ease); min-width: 0;
+  }
+  .f .fn { font: 700 .62rem var(--sans); color: var(--text-2); line-height: 1.3; }
+  .f .fk { font: .55rem var(--mono); color: var(--text-3); margin-top: 2px; }
+  .f .fr {
+    font-family: var(--mono); font-size: .62rem; color: var(--text-3);
+    margin-top: 8px; line-height: 1.5; min-height: 4.2em;
+  }
+  .f.on { border-color: var(--accent); background: #16233c; transform: translateY(-2px); }
+  .f.on .fr { color: var(--accent); }
+  .f.hit { border-color: var(--ok); background: rgba(74,222,128,.07); }
+  .f.hit .fr { color: var(--ok); }
+  .f.gap { border-color: var(--warn); background: rgba(251,191,36,.08); }
+  .f.gap .fr { color: var(--warn); }
+  .f.no { border-color: var(--bad); background: rgba(248,113,113,.08); }
+  .f.no .fr { color: var(--bad); }
+  .f.dim { opacity: .3; }
+
+  .ctl {
+    font-family: var(--mono); font-size: .72rem; color: var(--text-2);
+    border: 1px dashed var(--line); border-radius: 8px;
+    padding: 9px 12px; margin-bottom: 13px; line-height: 1.65;
+  }
+  .ctl b { color: var(--accent); font-weight: 600; }
+  .ctl .w { color: var(--warn); }
+
+  /* Evidence chain: obligation → control → implementation → evidence. */
+  .chain { display: flex; gap: 5px; margin-bottom: 13px; }
+  .ch {
+    flex: 1; min-width: 0; text-align: center;
+    border: 1px solid var(--line); border-radius: 9px;
+    background: var(--bg-raise); padding: 9px 5px;
+    transition: all .3s var(--ease);
+  }
+  .ch .cn { font: 700 .55rem var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
+  .ch .cv { font-family: var(--mono); font-size: .6rem; color: var(--text-2); margin-top: 5px; line-height: 1.4; min-height: 2.8em; }
+  .ch.on { border-color: var(--accent); background: #16233c; }
+  .ch.ok2 { border-color: var(--ok); background: rgba(74,222,128,.07); }
+  .ch.ok2 .cv { color: var(--ok); }
+  .ch.brk { border-color: var(--bad); background: rgba(248,113,113,.09); }
+  .ch.brk .cv { color: var(--bad); }
+  .ch.dim { opacity: .3; }
+
+  .note {
+    font-family: var(--mono); font-size: .69rem; color: var(--text-2);
+    border-top: 1px solid var(--line); padding-top: 10px; line-height: 1.7; min-height: 3.4em;
+  }
+  .note b { color: var(--accent); font-weight: 600; }
+  .note .w { color: var(--warn); } .note .g { color: var(--ok); } .note .r { color: var(--bad); }
+
+  @media (max-width: 820px) {
+    .fw { grid-template-columns: repeat(2, 1fr); }
+    .f .fr { min-height: 0; }
+    .chain { flex-wrap: wrap; }
+    .ch { flex: 1 1 45%; }
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar"><div class="topbar-in">
+  <a class="brand" href="index.html">← Security Concepts</a>
+  <div class="spacer"></div>
+  <nav></nav>
+</div></div>
+
+<div class="wrap">
+
+<header class="page">
+  <div class="eyebrow" data-eyebrow></div>
+  <h1>Control frameworks and crosswalks</h1>
+  <p class="lede">
+    Compliance frameworks appeared in 7 of 19 security architect job descriptions, and almost none of them
+    asked for a certificate. They asked for <em>mapping</em> — the ability to look at one control and say
+    what it satisfies in four different framework languages, where the frameworks genuinely disagree, and
+    which single piece of evidence closes all of them at once.
+  </p>
+</header>
+
+<div class="analogy">
+  <span class="tag">The analogy</span>
+  <p>
+    Five people describing <strong>the same building</strong> for five different purposes.
+  </p>
+  <p>
+    The <strong>estate agent</strong> describes what it is for and who it suits — three bedrooms, good
+    light, close to schools. The <strong>surveyor</strong> produces an auditable condition report against
+    defined criteria, with a certificate at the end. The <strong>builder</strong> has a prioritised job
+    list: fix the roof before you paint the hall. The <strong>engineer</strong> has an exhaustive
+    specification of every joist and cable. And the <strong>fire officer</strong> only cares about the
+    parts relevant to one specific hazard.
+  </p>
+  <p>
+    None of them is wrong, and none is a substitute for another. But they are all describing
+    <strong>one building</strong>, so a fact about the building — the roof leaks — shows up in every
+    document in a different vocabulary. If you understand the building, you can answer all five. If you
+    only memorised one document, you cannot.
+  </p>
+  <p>
+    That is the whole skill. Frameworks are descriptions of a control environment written for different
+    audiences. The control environment is the building. Candidates who have memorised a framework struggle
+    the moment a different one is named; candidates who understand the building translate on the spot.
+  </p>
+</div>
+
+<div class="stage-wrap">
+  <div class="scenarios" id="scenarios">
+    <button class="sc on" data-s="0">One control, five frameworks</button>
+    <button class="sc" data-s="1">Where they genuinely disagree</button>
+    <button class="sc" data-s="2">The evidence chain</button>
+  </div>
+
+  <div class="stage">
+    <div class="ctl" id="ctl"></div>
+
+    <div class="fw" id="fw">
+      <div class="f"><div class="fn">NIST CSF 2.0</div><div class="fk">outcomes · 6 functions</div><div class="fr"></div></div>
+      <div class="f"><div class="fn">ISO 27001:2022</div><div class="fk">management system</div><div class="fr"></div></div>
+      <div class="f"><div class="fn">CIS Controls v8.1</div><div class="fk">prioritised actions</div><div class="fr"></div></div>
+      <div class="f"><div class="fn">NIST SP 800-53</div><div class="fk">control catalogue</div><div class="fr"></div></div>
+      <div class="f"><div class="fn">PCI DSS 4.0.1</div><div class="fk">scoped regulation</div><div class="fr"></div></div>
+    </div>
+
+    <div class="chain" id="chain">
+      <div class="ch"><div class="cn">Obligation</div><div class="cv"></div></div>
+      <div class="ch"><div class="cn">Control</div><div class="cv"></div></div>
+      <div class="ch"><div class="cn">Implementation</div><div class="cv"></div></div>
+      <div class="ch"><div class="cn">Evidence</div><div class="cv"></div></div>
+    </div>
+
+    <div class="note" id="note"></div>
+  </div>
+
+  <div class="controls">
+    <button class="btn primary" id="bPlay">Play</button>
+    <button class="btn" id="bPrev">Back</button>
+    <button class="btn" id="bNext">Step</button>
+    <button class="btn" id="bReset">Reset</button>
+    <div class="dots" id="dots"></div>
+  </div>
+
+  <div class="caption">
+    <div class="step-title" id="stepTitle">Ready</div>
+    <div class="step-body" id="stepBody"></div>
+  </div>
+</div>
+
+<h2>What is actually happening</h2>
+
+<p>
+  The frameworks are not competitors. They occupy different rungs of abstraction and answer different
+  questions, which is why serious organisations run two or three simultaneously without contradiction.
+</p>
+
+<table>
+  <thead><tr><th>Framework</th><th>What it is</th><th>Answers</th><th>Certifiable?</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><strong>NIST CSF 2.0</strong><br><small>Feb 2024</small></td>
+      <td>A taxonomy of outcomes across six functions: Govern, Identify, Protect, Detect, Respond, Recover.</td>
+      <td>"What outcomes should we be achieving, and where are we weak?" Deliberately says nothing about how.</td>
+      <td>No. It is a communication and assessment structure, which is exactly why boards like it.</td>
+    </tr>
+    <tr>
+      <td><strong>ISO/IEC 27001:2022</strong></td>
+      <td>Requirements for a management system, in clauses 4–10, plus 93 Annex A controls in four themes.</td>
+      <td>"Do we run a functioning, auditable process for managing information security?"</td>
+      <td><strong>Yes</strong> — and it is the management system that gets certified, not the controls.</td>
+    </tr>
+    <tr>
+      <td><strong>CIS Controls v8.1</strong></td>
+      <td>Safeguards grouped into implementation groups, ordered by effectiveness against common attacks.</td>
+      <td>"We have limited capacity — what do we do first?"</td>
+      <td>No. Its value is the prioritisation, which the others lack.</td>
+    </tr>
+    <tr>
+      <td><strong>NIST SP 800-53</strong></td>
+      <td>An exhaustive control catalogue with families and baselines, aimed at US federal systems.</td>
+      <td>"What is the complete set of controls, described precisely?"</td>
+      <td>No, but it underpins authorisation regimes such as FedRAMP.</td>
+    </tr>
+    <tr>
+      <td><strong>CSA CCM</strong></td>
+      <td>Cloud Controls Matrix — cloud-specific control objectives with mappings to the others built in.</td>
+      <td>"What does this mean for cloud services, and who is responsible — us or the provider?"</td>
+      <td>Not itself; it underpins CSA STAR attestation.</td>
+    </tr>
+    <tr>
+      <td><strong>PCI DSS 4.0.1</strong></td>
+      <td>A prescriptive standard for a defined scope: the cardholder data environment.</td>
+      <td>"Are these specific requirements met, in this specific scope?"</td>
+      <td>Assessed and attested. Contractually mandatory rather than voluntary.</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout info">
+  <span class="t">The single most useful distinction to be able to draw</span>
+  <p>
+    <strong>ISO 27001 certifies the management system; it does not certify that your controls are
+    good.</strong> An organisation can hold a valid certificate with a narrow scope, a risk assessment
+    that accepted a great deal, and a Statement of Applicability that excluded controls it found
+    inconvenient — all legitimately, because the standard asks whether you run the process, not whether
+    you reached a particular security level.
+  </p>
+  <p>
+    This is why "are you ISO 27001 certified?" is a weak supplier question and "what is the scope of your
+    certificate and may I see the Statement of Applicability?" is a strong one. Knowing that difference is
+    a reliable signal of someone who has actually worked with the standard rather than read about it.
+  </p>
+</div>
+
+<h3>What CSF 2.0 changed, and why it matters here</h3>
+
+<p>
+  CSF 1.1 had five functions and governance was scattered inside Identify. CSF 2.0 promoted
+  <strong>GOVERN</strong> to a sixth function sitting alongside the operational five, with categories for
+  organisational context, risk management strategy, roles and authorities, policy, oversight, and — newly
+  substantial — <strong>cybersecurity supply chain risk management</strong>.
+</p>
+
+<table>
+  <thead><tr><th>CSF 2.0 GOVERN category</th><th>What it covers</th><th>Closest ISO 27001:2022 anchor</th></tr></thead>
+  <tbody>
+    <tr><td><strong>GV.OC</strong> Organizational context</td><td>Mission, stakeholders, and legal/regulatory/contractual obligations</td><td>Clauses 4.1, 4.2</td></tr>
+    <tr><td><strong>GV.RM</strong> Risk management strategy</td><td>Appetite, tolerance, how risk decisions get made</td><td>Clause 6.1</td></tr>
+    <tr><td><strong>GV.RR</strong> Roles and authorities</td><td>Who is accountable, and their authority to decide</td><td>Clause 5.3, A.5.2</td></tr>
+    <tr><td><strong>GV.PO</strong> Policy</td><td>Policy established, communicated, enforced</td><td>Clause 5.2, A.5.1</td></tr>
+    <tr><td><strong>GV.OV</strong> Oversight</td><td>Reviewing whether the strategy is working and adjusting</td><td>Clause 9.3 management review</td></tr>
+    <tr><td><strong>GV.SC</strong> Supply chain risk</td><td>Supplier risk across the lifecycle, from selection to exit</td><td>A.5.19–A.5.23</td></tr>
+  </tbody>
+</table>
+
+<p>
+  Two things follow. First, the practical distance between a serious CSF 2.0 programme and ISO 27001
+  certification is now much shorter than it was — the remaining gap is mostly clauses 9 and 10, the
+  internal audit and continual improvement machinery, plus documentation control. Second, GV.SC means
+  supply chain risk is no longer an appendix in either framework, which is why
+  <a href="third-party-risk.html">third-party and concentration risk</a> gets its own page here.
+</p>
+
+<div class="callout ok">
+  <span class="t">Naming this change is a cheap credibility win</span>
+  <p>
+    Plenty of candidates still describe the CSF as having five functions. Saying "CSF 2.0 added GOVERN,
+    which pulled policy, roles, oversight and supply chain out of Identify and put them at the same level
+    as the operational functions" instantly places you as current — and it is a small, checkable fact
+    rather than a claim about your experience.
+  </p>
+</div>
+
+<h3>Building a crosswalk that is worth having</h3>
+
+<p>
+  The naive crosswalk is a spreadsheet mapping every control in framework A to every control in framework
+  B. It takes months, nobody reads it, and it is stale on delivery. The useful crosswalk runs in the other
+  direction: start from <strong>what you actually do</strong>, and record what each thing satisfies.
+</p>
+
+<table>
+  <thead><tr><th>Naive crosswalk</th><th>Useful crosswalk</th></tr></thead>
+  <tbody>
+    <tr><td>Framework-to-framework, control by control</td><td>Implementation-to-framework, keyed on your own controls</td></tr>
+    <tr><td>Thousands of rows, most irrelevant to you</td><td>A few hundred rows covering what you have</td></tr>
+    <tr><td>Answers "how do these standards relate?"</td><td>Answers "who asks for this, and what evidence closes it?"</td></tr>
+    <tr><td>Becomes stale when either framework revises</td><td>Becomes stale when <em>you</em> change something, which you know about</td></tr>
+    <tr><td>Owned by a compliance function, in isolation</td><td>Owned by whoever runs the control, as part of running it</td></tr>
+  </tbody>
+</table>
+
+<p>
+  The practical unit is a <strong>control record</strong>: what the control is, how it is implemented,
+  what evidence it produces, who owns it, and the list of framework references it satisfies. Get that
+  right and every framework question becomes a query rather than a project — and adding a seventh
+  framework becomes an afternoon of adding references, not another mapping exercise.
+</p>
+
+<div class="callout warn">
+  <span class="t">The mapping trap that catches people out</span>
+  <p>
+    A mapping is <strong>not</strong> an equivalence. Two controls that map to each other frequently
+    differ in scope, frequency or rigour, and the difference is exactly what an assessor asks about.
+    Quarterly access review satisfies one framework's "periodic review" and fails another's explicit
+    six-month expectation — the mapping says they correspond, the requirement says you are short.
+  </p>
+  <p>
+    So a crosswalk needs a third column beyond "maps to": <strong>does our implementation fully satisfy
+    it, partially satisfy it, or not satisfy it</strong>. A crosswalk without that column reads as
+    coverage while hiding gaps, which is the same structural problem as the
+    <a href="arch-governance.html">rubber-stamp approval</a> — a document asserting control that has not
+    been verified.
+  </p>
+</div>
+
+<h3>Doing it once and satisfying many</h3>
+
+<p>
+  The efficiency argument that lands with a budget holder: most of the cost of compliance is not the
+  control, it is repeatedly evidencing the control to different audiences. One well-instrumented control
+  can close requirements in five frameworks simultaneously — but only if the evidence is produced as a
+  by-product of operating it, rather than assembled by hand each time someone asks.
+</p>
+
+<table>
+  <thead><tr><th>Control you run</th><th>Evidence it emits</th><th>Frameworks it helps close</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>Asset inventory reconciled from cloud APIs daily</td>
+      <td>Timestamped inventory with coverage percentage and unknowns</td>
+      <td>CSF ID.AM · ISO A.5.9–A.5.12 · CIS 1 and 2 · 800-53 CM-8 · PCI 12.5.1</td>
+    </tr>
+    <tr>
+      <td>MFA enforced by conditional access policy</td>
+      <td>Policy export plus per-user enforcement report</td>
+      <td>CSF PR.AA · ISO A.5.17 · CIS 6 · 800-53 IA-2 · PCI 8.4–8.5</td>
+    </tr>
+    <tr>
+      <td>Centralised logging with defined retention</td>
+      <td>Retention configuration, ingestion completeness, gap alerts</td>
+      <td>CSF DE.CM · ISO A.8.15–A.8.16 · CIS 8 · 800-53 AU family · PCI 10</td>
+    </tr>
+    <tr>
+      <td>Change management with segregation of duties</td>
+      <td>Approval records, deployer-not-approver report</td>
+      <td>CSF PR.PS · ISO A.8.32 · CIS 4 · 800-53 CM-3 · PCI 6.5</td>
+    </tr>
+    <tr>
+      <td>Encryption at rest with managed keys</td>
+      <td>Config state per store, plus exceptions list</td>
+      <td>CSF PR.DS · ISO A.8.24 · CIS 3 · 800-53 SC-28 · PCI 3.5</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout ok">
+  <span class="t">Evidence you have to collect is evidence you will eventually stop collecting</span>
+  <p>
+    A control whose evidence requires someone to take screenshots each quarter will, within two cycles,
+    have evidence that is late, partial, or quietly generated the night before an audit. A control whose
+    evidence is a query against live state is always current and costs nothing per audit.
+  </p>
+  <p>
+    This is the strongest architectural argument in the whole compliance conversation, because it changes
+    what you build rather than how you report: <strong>design controls so their evidence is a
+    by-product</strong>. It is also the honest reason continuous compliance tooling earns its licence
+    cost, and it connects directly to the verification section of a
+    <a href="patterns.html">pattern</a>.
+  </p>
+</div>
+
+<h3>Where frameworks genuinely conflict</h3>
+
+<p>
+  Mostly they do not — they overlap at different resolutions. But there are real tensions, and naming one
+  unprompted signals you have worked with more than one framework in anger.
+</p>
+
+<table>
+  <thead><tr><th>Tension</th><th>What happens</th><th>How to handle it</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><strong>Scope</strong></td>
+      <td>PCI applies to the cardholder data environment; ISO applies to whatever you scoped. The same system can be in one and out of the other.</td>
+      <td>Maintain one asset inventory with scope tags, not separate inventories per framework. Divergent inventories are how scope errors happen.</td>
+    </tr>
+    <tr>
+      <td><strong>Prescription versus outcome</strong></td>
+      <td>PCI says what to do; CSF says what to achieve. A CSF-shaped answer does not satisfy a PCI assessor.</td>
+      <td>Use CSF for the internal conversation and the board view; keep the prescriptive standard's own language for its assessment.</td>
+    </tr>
+    <tr>
+      <td><strong>Frequency</strong></td>
+      <td>One framework says periodic, another names six months, a regulator names three.</td>
+      <td>Implement to the strictest applicable and record why. Never implement to the average.</td>
+    </tr>
+    <tr>
+      <td><strong>Risk-based versus baseline</strong></td>
+      <td>ISO lets you exclude a control with justification. PCI does not — a requirement is a requirement.</td>
+      <td>Know which regime you are in before proposing a risk-based exclusion. Proposing one in a PCI conversation reads as inexperience.</td>
+    </tr>
+    <tr>
+      <td><strong>Shared responsibility</strong></td>
+      <td>In cloud, a control may be entirely the provider's, entirely yours, or split — and the framework does not say.</td>
+      <td>CSA CCM is built for this. Record the responsibility split per control, and get the provider's attestation for their half.</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout info">
+  <span class="t">Certification is a business decision, not a security one</span>
+  <p>
+    A useful and slightly contrarian position to hold: certification buys market access and shortens
+    procurement, and those are real commercial benefits. What it does not reliably buy is a better control
+    environment, because the certificate attests to process conformity within a scope you chose.
+  </p>
+  <p>
+    So the honest framing is that certification and improvement are two separate objectives that happen to
+    share evidence. Organisations that conflate them end up optimising for the audit — narrow scope,
+    generous risk acceptance, controls that exist in evidence and not in effect.
+  </p>
+</div>
+
+<h2>The interview angle</h2>
+
+<div class="callout ok">
+  <span class="t">"We are ISO 27001 certified and now a client wants SOC 2. How much work is it?"</span>
+  <p>
+    "Less than it looks, but the work is not where people expect. The control overlap is large — access
+    control, change management, logging, supplier management, incident response are substantially the same
+    controls. What differs is the <em>form of assurance</em>: ISO certifies that your management system
+    conforms, at a point in time, within your chosen scope. A SOC 2 Type II opines on whether controls
+    <em>operated effectively over a period</em>, usually six to twelve months."
+  </p>
+  <p>
+    "So the gap is mostly evidence continuity rather than control design. If our access reviews are
+    documented as having happened quarterly but the artefacts only exist for the last quarter, ISO may be
+    satisfied and a Type II will not be. My first action would be to check which of our controls emit
+    evidence continuously versus which are evidenced by someone assembling it — because that list is the
+    actual project plan."
+  </p>
+  <p>
+    "I would also want to fix the scope conversation early, and I would not build a second control set.
+    One control record per control, with a references field listing what each satisfies, so adding SOC 2
+    means adding references rather than running a parallel programme."
+  </p>
+</div>
+
+<div class="callout info">
+  <span class="t">Likely follow-ups</span>
+  <p>
+    <em>"What did CSF 2.0 change?"</em> — Added GOVERN as a sixth function, pulling policy, roles,
+    oversight and supply chain risk out of Identify and up to the same level as the operational functions.
+  </p>
+  <p>
+    <em>"Does ISO 27001 certification mean a supplier is secure?"</em> — No. It means their management
+    system conforms within a scope they defined. Ask for the scope statement and the Statement of
+    Applicability, which is where the exclusions live.
+  </p>
+  <p>
+    <em>"How would you map controls across four frameworks?"</em> — Not framework-to-framework. Start
+    from your own control records and attach references, plus a satisfies-fully/partially/not column —
+    because a mapping is not an equivalence.
+  </p>
+  <p>
+    <em>"Two frameworks give different review frequencies. What do you do?"</em> — Implement the strictest
+    applicable and record why. Implementing to the average fails both.
+  </p>
+  <p>
+    <em>"Which framework would you pick for a start-up?"</em> — CIS Controls, because it is the only one
+    that tells you what to do first. Then CSF for structuring the conversation upward, and ISO or SOC 2
+    only when a customer or a market requires it.
+  </p>
+</div>
+
+<div class="prevnext" data-prevnext></div>
+
+<footer class="site">
+  Part of a security architecture study set. Framework versions cited: NIST CSF 2.0, ISO/IEC 27001:2022,
+  CIS Controls v8.1, PCI DSS 4.0.1. Control references are illustrative — verify identifiers against the
+  current publication before quoting them in an assessment.
+</footer>
+
+</div>
+
+<script src="assets/app.js"></script>
+<script>
+const fEls    = [...document.querySelectorAll('#fw .f')];
+const chEls   = [...document.querySelectorAll('#chain .ch')];
+const ctlEl   = document.getElementById('ctl');
+const noteEl  = document.getElementById('note');
+
+function fw(i, cls, txt) {
+  if (!fEls[i]) return;
+  fEls[i].className = 'f' + (cls ? ' ' + cls : '');
+  if (txt !== undefined) fEls[i].querySelector('.fr').innerHTML = txt;
+}
+function fws(spec) { spec.forEach((s, i) => fw(i, s[0], s[1])); }
+function ch(i, cls, txt) {
+  if (!chEls[i]) return;
+  chEls[i].className = 'ch' + (cls ? ' ' + cls : '');
+  if (txt !== undefined) chEls[i].querySelector('.cv').innerHTML = txt;
+}
+function chs(spec) { spec.forEach((s, i) => ch(i, s[0], s[1])); }
+function ctl(html) { ctlEl.innerHTML = html; }
+function note(html) { noteEl.innerHTML = html; }
+
+function reset() {
+  fEls.forEach((_, i) => fw(i, '', ''));
+  chEls.forEach((_, i) => ch(i, 'dim', ''));
+  ctl('');
+  note('');
+}
+
+const MFA = '<b>The control:</b> multi-factor authentication is enforced for all administrative access, by conditional access policy, with no per-user exemptions.';
+
+/* ---- Scenario 0: one control, five vocabularies ---- */
+const ONE = [
+  { title: 'Start from the control, not the framework',
+    body: 'One real thing you actually do. Everything else on this page is a translation of it. Working in this direction is what makes a crosswalk maintainable.',
+    apply: () => { ctl(MFA); fEls.forEach((_, i) => fw(i, 'dim', '')); chEls.forEach((_, i) => ch(i, 'dim', '')); note('<b>One control.</b> Five audiences will ask about it in five languages.'); } },
+  { title: 'CSF 2.0 asks what outcome it achieves',
+    body: 'It lands in <code>PR.AA</code> — identities are authenticated and access is granted commensurate with risk. Note CSF never tells you to use MFA. It states the outcome and leaves the mechanism to you, which is why it works as a board-level structure.',
+    apply: () => { ctl(MFA); fw(0, 'on', 'PR.AA-03<br>identities<br>authenticated'); [1,2,3,4].forEach(i => fw(i, 'dim', '')); note('<b>Outcome language.</b> No mechanism prescribed.'); } },
+  { title: 'ISO 27001 asks whether it is part of a managed system',
+    body: 'Annex A.5.17 covers authentication information. But the certificate depends at least as much on clauses 4 to 10 — is there a risk assessment behind this, an owner, a review, a management review that looked at it.',
+    apply: () => { ctl(MFA); fw(0, 'hit', 'PR.AA-03<br>identities<br>authenticated'); fw(1, 'on', 'A.5.17<br>+ clauses<br>4–10'); [2,3,4].forEach(i => fw(i, 'dim', '')); note('<b>Management system language.</b> The process matters as much as the control.'); } },
+  { title: 'CIS asks how soon you should have done it',
+    body: 'Control 6, and in the first implementation group — meaning even the smallest organisation with almost no capacity should do this before most other things. CIS is the only one of the five that ranks.',
+    apply: () => { ctl(MFA); fw(0, 'hit', 'PR.AA-03'); fw(1, 'hit', 'A.5.17<br>+ clauses<br>4–10'); fw(2, 'on', 'Control 6<br>IG1 — do<br>this early'); [3,4].forEach(i => fw(i, 'dim', '')); note('<b>Prioritisation.</b> The question the other four never answer.'); } },
+  { title: '800-53 asks for the precise specification',
+    body: 'The IA family, with control enhancements distinguishing privileged from non-privileged access and specifying factor types. This is the catalogue you reach for when you need exact wording rather than an outcome.',
+    apply: () => { ctl(MFA); fw(0, 'hit', 'PR.AA-03'); fw(1, 'hit', 'A.5.17'); fw(2, 'hit', 'Control 6<br>IG1'); fw(3, 'on', 'IA-2<br>+ enhance-<br>ments'); fw(4, 'dim', ''); note('<b>Catalogue language.</b> Exhaustive and precise, by design.'); } },
+  { title: 'PCI asks whether it is true inside a specific boundary',
+    body: 'Requirements 8.4 and 8.5 — and crucially, only for the cardholder data environment. "We have MFA everywhere except three legacy admin accounts" is a partial answer for the others and a straight failure here if those accounts are in scope.',
+    apply: () => { ctl(MFA); fw(0, 'hit', 'PR.AA-03'); fw(1, 'hit', 'A.5.17'); fw(2, 'hit', 'Control 6<br>IG1'); fw(3, 'hit', 'IA-2'); fw(4, 'on', 'Req 8.4–8.5<br>in CDE<br>scope only'); note('<span class="w">Scope, not just coverage.</span> The exceptions decide the outcome.'); } },
+  { title: 'Five references, one thing you built',
+    body: 'The control record carries all five, so any of the five questions is a lookup. Add a sixth framework later and you add a reference — you do not run another mapping project.',
+    apply: () => { ctl(MFA); fws([['hit','PR.AA-03'],['hit','A.5.17'],['hit','Control 6<br>IG1'],['hit','IA-2'],['hit','Req 8.4–8.5']]); note('<span class="g">One control record · five references · one evidence set.</span>'); } },
+];
+
+/* ---- Scenario 1: the differences that bite ---- */
+const CONFLICT = [
+  { title: 'A control that maps everywhere and still fails',
+    body: 'Access reviews. Every framework wants them, so the crosswalk shows clean coverage in all five columns. That coverage is misleading, and this is the most common way a crosswalk lies.',
+    apply: () => { ctl('<b>The control:</b> user access is reviewed and re-certified <span class="w">annually</span>, by the system owner.'); fws([['hit','review<br>required'],['hit','review<br>required'],['hit','review<br>required'],['hit','review<br>required'],['hit','review<br>required']]); note('<b>Crosswalk says:</b> mapped in all five. Looks complete.'); } },
+  { title: 'But the frequencies are not the same',
+    body: 'CSF states an outcome with no period. ISO expects review at planned intervals you justify. CIS is explicit. PCI names six months. A regulator may name three. "Mapped" hid all of that.',
+    apply: () => { ctl('<b>The control:</b> user access is reviewed and re-certified <span class="w">annually</span>, by the system owner.'); fws([['hit','no period<br>stated'],['gap','planned<br>intervals —<br>justify'],['gap','explicit<br>cadence'],['gap','periodic,<br>defined'],['no','6 months<br>— annual<br>FAILS']]); note('<span class="r">Same control, and it fails the strictest requirement.</span>'); } },
+  { title: 'A mapping is not an equivalence',
+    body: 'This is the sentence worth carrying. Two controls can correspond in subject and differ in scope, frequency or rigour — and the difference is precisely what an assessor asks about.',
+    apply: () => { ctl('<b>The control:</b> user access is reviewed and re-certified <span class="w">annually</span>, by the system owner.'); fws([['hit','satisfies'],['gap','partial'],['gap','partial'],['gap','partial'],['no','does not<br>satisfy']]); note('<b>Third column needed:</b> fully / partially / not satisfied.'); } },
+  { title: 'Implement to the strictest, never the average',
+    body: 'Move to six-monthly and every column closes. Averaging the requirements — say nine months — would fail PCI while feeling like a compromise, which is the trap.',
+    apply: () => { ctl('<b>The control:</b> user access is reviewed and re-certified <span class="g" style="color:var(--ok)">six-monthly</span>, by the system owner.'); fws([['hit','satisfies'],['hit','satisfies'],['hit','satisfies'],['hit','satisfies'],['hit','satisfies']]); note('<span class="g">Strictest applicable, once. Recorded as the reason.</span>'); } },
+  { title: 'Scope is the other quiet failure',
+    body: 'Six-monthly reviews of the systems <em>you know about</em>. PCI applies to the cardholder data environment as it actually is, and a system nobody tagged is in scope regardless of whether it is on your list.',
+    apply: () => { ctl('<b>The control:</b> six-monthly reviews — <span class="w">across the asset inventory</span>.'); fws([['hit','satisfies'],['hit','satisfies'],['hit','satisfies'],['hit','satisfies'],['gap','scope =<br>reality,<br>not list']]); note('<span class="w">One inventory with scope tags. Never a list per framework.</span>'); } },
+  { title: 'And in cloud, some of it is not yours to do',
+    body: 'For a managed service, part of the control belongs to the provider. CSA CCM exists for exactly this: record the responsibility split per control and hold the provider\u2019s attestation for their half, rather than claiming or disclaiming the whole thing.',
+    apply: () => { ctl('<b>The control:</b> six-monthly reviews · <b>split:</b> customer for IAM, provider for underlying platform.'); fws([['hit','satisfies'],['hit','satisfies'],['hit','satisfies'],['hit','satisfies'],['hit','satisfies']]); note('<span class="g">Responsibility split recorded · provider attestation held.</span>'); } },
+];
+
+/* ---- Scenario 2: obligation to evidence ---- */
+const EVIDENCE = [
+  { title: 'Every framework question is really an evidence question',
+    body: 'Nobody assessing you can see your controls. They can only see what your controls produce. So the chain from obligation to evidence is the thing to design.',
+    apply: () => { ctl('<b>Trace one obligation</b> all the way to the artefact an assessor reads.'); chEls.forEach((_, i) => ch(i, 'dim', '')); note('<b>Obligation → control → implementation → evidence.</b>'); } },
+  { title: 'The obligation',
+    body: 'It arrives in someone else\u2019s words: a framework reference, a contract clause, a regulator\u2019s paragraph. Its wording is not yours to change, so it is the fixed end of the chain.',
+    apply: () => { ch(0, 'on', 'MFA on all<br>admin access'); [1,2,3].forEach(i => ch(i, 'dim', '')); note('<b>Fixed.</b> Written by someone else, in their vocabulary.'); } },
+  { title: 'The control',
+    body: 'Your statement of what you do about it, in your own words, owned by a named role. One control commonly answers several obligations — which is the whole efficiency argument.',
+    apply: () => { ch(0, 'ok2', 'MFA on all<br>admin access'); ch(1, 'on', 'conditional<br>access policy<br>· owner: IAM'); [2,3].forEach(i => ch(i, 'dim', '')); note('<b>Yours.</b> One control, several obligations.'); } },
+  { title: 'The implementation',
+    body: 'The actual configuration in the actual tenant. Note this is where drift happens — the control record can be accurate while the implementation has quietly acquired three exemptions.',
+    apply: () => { ch(0, 'ok2', 'MFA on all<br>admin access'); ch(1, 'ok2', 'conditional<br>access policy'); ch(2, 'on', 'policy live<br>· 3 accounts<br>exempted'); ch(3, 'dim', ''); note('<span class="w">Implementation has drifted from the control statement.</span>'); } },
+  { title: 'The evidence — and here it breaks',
+    body: 'A screenshot of the policy, taken last quarter, showing it enabled. It does not show the exemptions, it is not current, and it required a person to produce it. A Type II opinion over a period would not accept it.',
+    apply: () => { ch(0, 'ok2', 'MFA on all<br>admin access'); ch(1, 'ok2', 'conditional<br>access policy'); ch(2, 'brk', 'policy live<br>· 3 accounts<br>exempted'); ch(3, 'brk', 'screenshot,<br>last quarter'); note('<span class="r">Manual, stale, and silent about the exceptions.</span>'); } },
+  { title: 'Fix the evidence and you fix the drift too',
+    body: 'Replace the screenshot with a scheduled query over live state: enforcement per privileged account, exemptions listed, coverage as a percentage, alert on change. Now the evidence and the monitoring are the same mechanism.',
+    apply: () => { ch(0, 'ok2', 'MFA on all<br>admin access'); ch(1, 'ok2', 'conditional<br>access policy'); ch(2, 'ok2', 'policy live<br>· 0 exempt<br>· alerting'); ch(3, 'ok2', 'daily query<br>· coverage %<br>· history'); note('<span class="g">Evidence is now a by-product of operating the control.</span>'); } },
+  { title: 'The same artefact answers all five frameworks',
+    body: 'One query, five references. And because it runs daily rather than at audit time, the gap between what you report and what is true stops being a thing you discover during an assessment.',
+    apply: () => { chs([['ok2','MFA on all<br>admin access'],['ok2','conditional<br>access policy'],['ok2','policy live<br>· 0 exempt'],['ok2','daily query<br>· coverage %']]); fws([['hit','PR.AA-03'],['hit','A.5.17'],['hit','Control 6'],['hit','IA-2'],['hit','Req 8.4–8.5']]); ctl('<b>One control · one evidence stream · five framework references.</b>'); note('<span class="g">Compliance becomes a query, not a project.</span>'); } },
+];
+
+const SETS = [ONE, CONFLICT, EVIDENCE];
+const stepper = new Stepper({ steps: SETS[0], reset, delay: 3200 });
+
+document.querySelectorAll('#scenarios .sc').forEach((b) => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('#scenarios .sc').forEach((x) => x.classList.remove('on'));
+    b.classList.add('on');
+    stepper.load(SETS[+b.dataset.s]);
+  });
+});
+</script>
+</body>
+</html>
