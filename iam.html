@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AWS IAM policy evaluation — Security Concepts</title>
+<meta name="description" content="Watch an AWS API request travel through all seven policy evaluation stages, explained with an office building analogy.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<div class="topbar"><div class="topbar-in">
+  <a class="brand" href="index.html">← Security Concepts</a>
+  <div class="spacer"></div>
+  <nav>
+    <a href="iam.html">IAM</a>
+    <a href="zero-trust.html">Zero Trust</a>
+    <a href="stride.html">STRIDE</a>
+    <a href="tls-inspection.html">TLS</a>
+    <a href="rbac-abac.html">RBAC/ABAC</a>
+    <a href="k8s-admission.html">K8s</a>
+    <a href="sabsa-togaf.html">SABSA</a>
+    <a href="mcp-agent-auth.html">AI agents</a>
+  </nav>
+</div></div>
+
+<div class="wrap">
+
+<header class="page">
+  <div class="eyebrow">Concept 01 · Identity</div>
+  <h1>AWS IAM policy evaluation</h1>
+  <p class="lede">
+    Every AWS API call is judged by up to seven separate policy types before it is allowed. Most people
+    learn one of them and assume it decides. It does not. Here is the whole chain, one gate at a time.
+  </p>
+</header>
+
+<div class="analogy">
+  <span class="tag">The analogy</span>
+  <p>
+    Think of an <strong>office building</strong>, not a login screen. Getting into a room means passing
+    several independent checks, and any one of them can stop you:
+  </p>
+  <p>
+    There is a <strong>banned-persons list</strong> at reception — if you are on it, nothing else matters.
+    Your company signed a <strong>lease</strong> for the building that forbids certain things entirely,
+    and the CEO cannot override it. The room has its own <strong>guest list</strong>. Your
+    <strong>badge</strong> says what you are allowed to do. Your badge also has a
+    <strong>maximum clearance</strong> it can never exceed, no matter who tries to grant you more. And
+    today you might be carrying a <strong>temporary visitor pass</strong> that narrows things further.
+  </p>
+  <p>
+    That is IAM. Explicit deny, SCP, RCP, resource policy, identity policy, permissions boundary,
+    session policy — in that order.
+  </p>
+</div>
+
+<div class="stage-wrap">
+  <div class="scenarios" id="scenarios">
+    <button class="sc on" data-s="0">Allowed — read a bucket</button>
+    <button class="sc" data-s="1">Denied by SCP — even as admin</button>
+    <button class="sc" data-s="2">Explicit deny wins</button>
+    <button class="sc" data-s="3">Cross-account — both sides must agree</button>
+  </div>
+
+  <div class="stage">
+    <div class="token-lane" id="lane">
+      <div class="token" id="token"><span id="tokenText">request</span></div>
+    </div>
+    <div class="track" id="track">
+      <div class="gate"><div class="gn">1</div><div class="gl">Explicit<br>deny</div></div>
+      <div class="gate"><div class="gn">2</div><div class="gl">SCP</div></div>
+      <div class="gate"><div class="gn">3</div><div class="gl">RCP</div></div>
+      <div class="gate"><div class="gn">4</div><div class="gl">Resource<br>policy</div></div>
+      <div class="gate"><div class="gn">5</div><div class="gl">Identity<br>policy</div></div>
+      <div class="gate"><div class="gn">6</div><div class="gl">Perms<br>boundary</div></div>
+      <div class="gate"><div class="gn">7</div><div class="gl">Session<br>policy</div></div>
+    </div>
+    <div class="flow" style="justify-content:flex-start">
+      <div class="node" id="verdict" style="min-width:160px">
+        <div class="nl" id="verdictText">Awaiting decision</div>
+        <div class="ns" id="verdictSub">no gate evaluated yet</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="btn primary" id="bPlay">Play</button>
+    <button class="btn" id="bPrev">Back</button>
+    <button class="btn" id="bNext">Step</button>
+    <button class="btn" id="bReset">Reset</button>
+    <div class="dots" id="dots"></div>
+  </div>
+
+  <div class="caption">
+    <div class="step-title" id="stepTitle">Ready</div>
+    <div class="step-body" id="stepBody"></div>
+  </div>
+</div>
+
+<p class="muted">Arrow keys step, space plays. Click any scenario above to reload the chain.</p>
+
+<h2>What is actually happening</h2>
+
+<p>
+  AWS starts by assuming <strong>implicit deny</strong>. The request is refused unless something
+  explicitly allows it, and even then an explicit <code>Deny</code> anywhere in the chain overrides
+  everything. This is why "I gave the role <code>AdministratorAccess</code> and it still failed" is such
+  a common ticket — an SCP or a boundary above it said no.
+</p>
+
+<table>
+  <thead><tr><th>Stage</th><th>Set by</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Explicit deny</strong></td><td>Anyone, any policy</td><td>Short-circuits immediately. Cannot be overridden by any later allow.</td></tr>
+    <tr><td><strong>SCP</strong></td><td>AWS Organizations</td><td>A ceiling on what the whole account may do. Grants nothing — only limits.</td></tr>
+    <tr><td><strong>RCP</strong></td><td>AWS Organizations</td><td>The same idea applied to resources, restricting who may access them regardless of account.</td></tr>
+    <tr><td><strong>Resource policy</strong></td><td>Resource owner</td><td>Attached to the thing being accessed — bucket, KMS key, queue. Can grant across accounts.</td></tr>
+    <tr><td><strong>Identity policy</strong></td><td>Account admin</td><td>Attached to the user or role. Usually where the actual allow comes from.</td></tr>
+    <tr><td><strong>Permissions boundary</strong></td><td>Account admin</td><td>The maximum a principal can ever have. Delegated admins cannot exceed it.</td></tr>
+    <tr><td><strong>Session policy</strong></td><td>Whoever assumed the role</td><td>Narrows the session further at <code>AssumeRole</code> time. Can only subtract.</td></tr>
+  </tbody>
+</table>
+
+<div class="callout info">
+  <span class="t">The rule that explains most confusion</span>
+  <p>
+    Only <strong>identity policies</strong> and <strong>resource policies</strong> can grant. SCPs, RCPs,
+    boundaries and session policies can only take away. So the question is never "which one allows this?"
+    — it is "did anything anywhere say no, and did at least one thing say yes?"
+  </p>
+</div>
+
+<h3>Same account versus cross-account</h3>
+<p>
+  Within one account, an allow on <em>either</em> the identity policy or the resource policy is usually
+  enough. Across accounts, you need <strong>both</strong> — the calling account's identity policy must
+  allow it, and the resource's policy must allow that principal. Scenario 4 above walks this.
+</p>
+
+<h2>The interview angle</h2>
+
+<p>
+  This comes up in almost every cloud security architect loop, and it is usually asked as a trace:
+  <em>"A role with AdministratorAccess gets AccessDenied calling <code>s3:PutObject</code>. Walk me
+  through why."</em>
+</p>
+
+<div class="callout ok">
+  <span class="t">What a good answer sounds like</span>
+  <p>
+    "I would work the chain in order. First, is there an explicit deny anywhere — identity, resource,
+    boundary or session? That short-circuits. Then an SCP on the account or OU, because admin access in
+    the account is irrelevant if the org denies the action. Then whether the bucket is cross-account, in
+    which case I need an allow on both sides. Then the permissions boundary on the role, which
+    <code>AdministratorAccess</code> does not escape. I would confirm with the IAM Policy Simulator, then
+    CloudTrail for the actual denial reason since the simulator does not cover RCPs or session policies."
+  </p>
+</div>
+
+<div class="callout warn">
+  <span class="t">Practise this properly</span>
+  <p>
+    Do not just read the chain. Take a policy, predict allow or deny by hand, then confirm in the
+    <a href="https://policysim.aws.amazon.com/">IAM Policy Simulator</a>. Being wrong a few times is the
+    fastest way to make the order stick. Pair it with the official
+    <a href="https://www.youtube.com/watch?v=qsF6Kauh2J4">AWS IAM Policy Evaluation series</a>.
+  </p>
+</div>
+
+<div class="prevnext">
+  <a href="index.html">← All concepts</a>
+  <a href="zero-trust.html">Next: Zero Trust →</a>
+</div>
+
+<footer class="site">
+  Part of a security architecture study set. Diagrams are teaching simplifications — check the
+  <a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic.html">AWS
+  policy evaluation reference</a> for authoritative behaviour.
+</footer>
+
+</div>
+
+<script src="assets/app.js"></script>
+<script>
+const gates = [...document.querySelectorAll('#track .gate')];
+const lane = document.getElementById('lane');
+const token = document.getElementById('token');
+const tokenText = document.getElementById('tokenText');
+const verdict = document.getElementById('verdict');
+const verdictText = document.getElementById('verdictText');
+const verdictSub = document.getElementById('verdictSub');
+
+function tokenTo(idx) {
+  let x = 0;
+  if (idx === 'end') {
+    x = lane.clientWidth - token.offsetWidth;
+  } else if (idx >= 0 && gates[idx]) {
+    const g = gates[idx].getBoundingClientRect();
+    const l = lane.getBoundingClientRect();
+    x = g.left - l.left + g.width / 2 - token.offsetWidth / 2;
+  }
+  token.style.transform = `translateX(${Math.max(0, Math.min(x, lane.clientWidth - token.offsetWidth))}px)`;
+}
+
+function gate(i, cls) { if (gates[i]) gates[i].className = 'gate ' + cls; }
+function skipFrom(i) { for (let k = i; k < gates.length; k++) gate(k, 'skip'); }
+
+function setVerdict(text, sub, cls) {
+  verdictText.textContent = text;
+  verdictSub.textContent = sub;
+  verdict.className = 'node ' + (cls || '');
+}
+
+function baseReset(label) {
+  gates.forEach((g) => (g.className = 'gate'));
+  token.className = 'token';
+  tokenText.textContent = label;
+  tokenTo(-1);
+  setVerdict('Awaiting decision', 'no gate evaluated yet', '');
+}
+
+/* Each scenario is a label for the request token plus its step list. */
+const SCENARIOS = [
+  {
+    label: 's3:GetObject',
+    steps: [
+      { title: 'The request arrives',
+        body: 'Role <code>app-reader</code> calls <code>s3:GetObject</code> on a bucket in the <strong>same account</strong>. AWS starts from implicit deny — refused unless something allows it.',
+        apply: () => { tokenTo(-1); gates.forEach(g => g.className = 'gate'); } },
+      { title: '1 · Explicit deny — the banned list',
+        body: 'AWS scans every applicable policy for a matching <code>Deny</code>. Nothing matches, so evaluation continues. If anything had denied here, we would stop immediately.',
+        apply: () => { gate(0, 'active'); tokenTo(0); setTimeout(() => gate(0, 'pass'), 400); } },
+      { title: '2 · SCP — the building lease',
+        body: 'The Organizations SCP on this OU permits S3 reads. An SCP never grants anything; it only defines the ceiling for the account.',
+        apply: () => { gate(0, 'pass'); gate(1, 'active'); tokenTo(1); setTimeout(() => gate(1, 'pass'), 400); } },
+      { title: '3 · RCP — resource-side org control',
+        body: 'No resource control policy restricts this bucket, so the request passes through untouched.',
+        apply: () => { gate(1, 'pass'); gate(2, 'active'); tokenTo(2); setTimeout(() => gate(2, 'pass'), 400); } },
+      { title: '4 · Resource policy — the room guest list',
+        body: 'The bucket policy does not deny this principal. Same-account, so it does not need to explicitly allow either — the identity policy can carry it.',
+        apply: () => { gate(2, 'pass'); gate(3, 'active'); tokenTo(3); setTimeout(() => gate(3, 'pass'), 400); } },
+      { title: '5 · Identity policy — your badge',
+        body: 'Here is the actual <strong>allow</strong>. The role\'s policy grants <code>s3:GetObject</code> on this prefix. Without this or a resource-policy allow, we would fall back to implicit deny.',
+        apply: () => { gate(3, 'pass'); gate(4, 'active'); tokenTo(4); setTimeout(() => gate(4, 'pass'), 400); } },
+      { title: '6 · Permissions boundary — badge ceiling',
+        body: 'The boundary attached to the role also permits S3 reads. If it did not, the allow above would be capped and the request refused.',
+        apply: () => { gate(4, 'pass'); gate(5, 'active'); tokenTo(5); setTimeout(() => gate(5, 'pass'), 400); } },
+      { title: '7 · Session policy — the visitor pass',
+        body: 'The session created at <code>AssumeRole</code> did not narrow S3 access. Session policies can only subtract from what is already allowed.',
+        apply: () => { gate(5, 'pass'); gate(6, 'active'); tokenTo(6); setTimeout(() => gate(6, 'pass'), 400); } },
+      { title: 'Allowed',
+        body: 'Every gate passed and at least one policy explicitly allowed the action. The object is returned.',
+        apply: () => { gate(6, 'pass'); tokenTo('end'); token.className = 'token allowed'; setVerdict('ALLOW', 'identity policy granted it, nothing denied', 'ok'); } },
+    ],
+  },
+  {
+    label: 'cloudtrail:StopLogging',
+    steps: [
+      { title: 'An administrator makes the call',
+        body: 'This principal has <code>AdministratorAccess</code> attached. Intuition says it will succeed. It will not.',
+        apply: () => { tokenTo(-1); } },
+      { title: '1 · Explicit deny — nothing here',
+        body: 'No matching <code>Deny</code> in the identity or resource policies, so we move on.',
+        apply: () => { gate(0, 'active'); tokenTo(0); setTimeout(() => gate(0, 'pass'), 400); } },
+      { title: '2 · SCP — the lease forbids it',
+        body: 'The organization SCP denies <code>cloudtrail:StopLogging</code> across every account. An SCP is a ceiling on the <strong>account</strong>, so it does not care that this principal is an administrator.',
+        apply: () => { gate(0, 'pass'); gate(1, 'active'); tokenTo(1); setTimeout(() => { gate(1, 'block'); skipFrom(2); }, 400); } },
+      { title: 'Denied — and nothing else is evaluated',
+        body: 'Evaluation stops at the SCP. The identity policy granting <code>*</code> is never reached. This is the single most common source of "but I am admin" confusion.',
+        apply: () => { gate(1, 'block'); skipFrom(2); token.className = 'token denied'; tokenTo(1); setVerdict('DENY', 'blocked by service control policy', 'bad'); } },
+    ],
+  },
+  {
+    label: 's3:DeleteObject logs/',
+    steps: [
+      { title: 'A broad allow, and one narrow deny',
+        body: 'The role\'s identity policy grants <code>s3:*</code> on the bucket. A separate statement denies any action under the <code>logs/</code> prefix. The request targets <code>logs/</code>.',
+        apply: () => { tokenTo(-1); } },
+      { title: '1 · Explicit deny fires first',
+        body: 'Explicit deny is evaluated <strong>before</strong> anything else, not after. The matching <code>Deny</code> ends the request here.',
+        apply: () => { gate(0, 'active'); tokenTo(0); setTimeout(() => { gate(0, 'block'); skipFrom(1); }, 400); } },
+      { title: 'Denied — order matters, not specificity',
+        body: 'There is no "more specific allow wins" in IAM. A deny anywhere beats every allow, regardless of how narrowly scoped the allow is. Use this deliberately for guardrails on log and audit paths.',
+        apply: () => { gate(0, 'block'); skipFrom(1); token.className = 'token denied'; tokenTo(0); setVerdict('DENY', 'explicit deny overrides all allows', 'bad'); } },
+    ],
+  },
+  {
+    label: 'cross-account s3:GetObject',
+    steps: [
+      { title: 'Two accounts, two policy sets',
+        body: 'A role in <strong>Account A</strong> reads a bucket in <strong>Account B</strong>. Both accounts now get a say, and both must agree.',
+        apply: () => { tokenTo(-1); } },
+      { title: '1–3 · Denies and org controls',
+        body: 'No explicit deny. Account A\'s SCP allows S3 reads, and Account B has no RCP blocking external principals.',
+        apply: () => { gate(0, 'pass'); gate(1, 'pass'); gate(2, 'active'); tokenTo(2); setTimeout(() => gate(2, 'pass'), 400); } },
+      { title: '4 · Resource policy — B must invite A',
+        body: 'The bucket policy in Account B explicitly names the role from Account A in its <code>Principal</code>. Without this the request fails, no matter how permissive Account A is.',
+        apply: () => { gate(2, 'pass'); gate(3, 'active'); tokenTo(3); setTimeout(() => gate(3, 'pass'), 400); } },
+      { title: '5 · Identity policy — A must permit it too',
+        body: 'The role in Account A also needs <code>s3:GetObject</code> on that ARN. Cross-account requires an allow on <strong>both</strong> sides — this is the key difference from same-account access.',
+        apply: () => { gate(3, 'pass'); gate(4, 'active'); tokenTo(4); setTimeout(() => gate(4, 'pass'), 400); } },
+      { title: '6–7 · Boundary and session',
+        body: 'Neither the permissions boundary nor the session policy narrows S3 access, so the allow survives.',
+        apply: () => { gate(4, 'pass'); gate(5, 'pass'); gate(6, 'active'); tokenTo(6); setTimeout(() => gate(6, 'pass'), 400); } },
+      { title: 'Allowed — because both sides said yes',
+        body: 'Remember the asymmetry: same-account usually needs <em>one</em> allow, cross-account always needs <em>two</em>.',
+        apply: () => { gate(6, 'pass'); tokenTo('end'); token.className = 'token allowed'; setVerdict('ALLOW', 'both accounts granted it', 'ok'); } },
+    ],
+  },
+];
+
+let current = 0;
+const stepper = new Stepper({
+  steps: SCENARIOS[0].steps,
+  reset: () => baseReset(SCENARIOS[current].label),
+  delay: 1750,
+});
+
+document.querySelectorAll('#scenarios .sc').forEach((b) => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('#scenarios .sc').forEach((x) => x.classList.remove('on'));
+    b.classList.add('on');
+    current = +b.dataset.s;
+    stepper.load(SCENARIOS[current].steps);
+  });
+});
+
+/* Gate positions shift on resize, so replay to the current step. */
+let rt;
+window.addEventListener('resize', () => {
+  clearTimeout(rt);
+  rt = setTimeout(() => stepper.goto(stepper.i), 120);
+});
+</script>
+</body>
+</html>

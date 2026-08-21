@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RBAC vs ABAC — Security Concepts</title>
+<meta name="description" content="Drag the sliders and watch RBAC roles multiply while a single ABAC policy stays one line.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<style>
+  .sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 16px; margin-bottom: 18px; }
+  .sl label { display: block; font-size: .78rem; color: var(--text-3); margin-bottom: 6px; text-transform: uppercase; letter-spacing: .08em; font-weight: 600; }
+  .sl .val { color: var(--accent); font-weight: 700; }
+  input[type=range] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+
+  .countbig { font-size: 2.6rem; font-weight: 700; letter-spacing: -.03em; line-height: 1; }
+  .countbig.bad { color: var(--bad); }
+  .countbig.ok { color: var(--ok); }
+  .countsub { font-size: .76rem; color: var(--text-3); margin-top: 4px; }
+
+  .rolechips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 14px; max-height: 148px; overflow: hidden; }
+  .rolechip {
+    font-family: var(--mono); font-size: .6rem;
+    border: 1px solid var(--bad-dim); background: rgba(248,113,113,.07);
+    color: #fca5a5; border-radius: 5px; padding: 2px 6px;
+    animation: pop .25s var(--ease);
+  }
+  @keyframes pop { from { opacity: 0; transform: scale(.85); } to { opacity: 1; transform: scale(1); } }
+  .more { font-size: .68rem; color: var(--text-3); align-self: center; padding-left: 4px; }
+
+  .policy {
+    font-family: var(--mono); font-size: .7rem; line-height: 1.7;
+    background: #0b0f19; border: 1px solid var(--ok-dim); border-radius: 8px;
+    padding: 10px 12px; color: #86efac; white-space: pre; overflow-x: auto; margin-top: 14px;
+  }
+
+  .tagrow { display: flex; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap; margin: 6px 0; }
+  .tagbox {
+    border: 1px solid var(--line); border-radius: 10px; background: var(--bg-raise);
+    padding: 10px 14px; min-width: 150px; transition: all .35s var(--ease);
+  }
+  .tagbox h5 { margin: 0 0 6px; font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; color: var(--text-3); font-weight: 650; }
+  .tagbox .tg { font-family: var(--mono); font-size: .7rem; color: var(--text-2); display: block; transition: all .3s; }
+  .tagbox .tg.hit { color: var(--ok); font-weight: 600; }
+  .tagbox .tg.miss { color: var(--bad); font-weight: 600; }
+  .tagbox.on { border-color: var(--accent); background: #16233c; }
+  .tagbox.ok { border-color: var(--ok); }
+  .tagbox.bad { border-color: var(--bad); }
+  .vs { color: var(--text-3); font-family: var(--mono); font-size: .9rem; }
+</style>
+</head>
+<body>
+
+<div class="topbar"><div class="topbar-in">
+  <a class="brand" href="index.html">← Security Concepts</a>
+  <div class="spacer"></div>
+  <nav>
+    <a href="iam.html">IAM</a>
+    <a href="zero-trust.html">Zero Trust</a>
+    <a href="stride.html">STRIDE</a>
+    <a href="tls-inspection.html">TLS</a>
+    <a href="rbac-abac.html">RBAC/ABAC</a>
+    <a href="k8s-admission.html">K8s</a>
+    <a href="sabsa-togaf.html">SABSA</a>
+    <a href="mcp-agent-auth.html">AI agents</a>
+  </nav>
+</div></div>
+
+<div class="wrap">
+
+<header class="page">
+  <div class="eyebrow">Concept 05 · Identity</div>
+  <h1>RBAC versus ABAC</h1>
+  <p class="lede">
+    Everybody can define both. The interview question is when you would choose one, and the honest answer
+    depends on a number you can watch grow in real time below.
+  </p>
+</header>
+
+<div class="analogy">
+  <span class="tag">The analogy</span>
+  <p>
+    <strong>RBAC is job titles with fixed keyrings.</strong> "Finance manager" gets this specific bunch of
+    keys. Works beautifully until someone is a finance manager <em>in Germany, for production systems,
+    on the contractor payroll</em> — and now you need a keyring for that exact combination. Then another.
+    Then another.
+  </p>
+  <p>
+    <strong>ABAC is a rule at the door.</strong> No keyring at all. The door reads your badge and reads
+    its own label, and opens if <em>"your department matches this room's department"</em>. One rule
+    covers every department, forever, including the ones that do not exist yet.
+  </p>
+</div>
+
+<h2>Watch the roles multiply</h2>
+<p>
+  Drag these. Every slider is a dimension your access model has to account for — and RBAC has to
+  pre-create a role for every combination of them.
+</p>
+
+<div class="stage-wrap">
+  <div class="stage">
+    <div class="sliders">
+      <div class="sl">
+        <label>Departments <span class="val" id="vD">3</span></label>
+        <input type="range" id="sD" min="1" max="8" value="3">
+      </div>
+      <div class="sl">
+        <label>Environments <span class="val" id="vE">2</span></label>
+        <input type="range" id="sE" min="1" max="5" value="2">
+      </div>
+      <div class="sl">
+        <label>Permission levels <span class="val" id="vP">2</span></label>
+        <input type="range" id="sP" min="1" max="5" value="2">
+      </div>
+    </div>
+
+    <div class="panes">
+      <div class="pane bad-frame">
+        <h4>RBAC — one role per combination</h4>
+        <div class="countbig bad" id="rbacN">12</div>
+        <div class="countsub">roles to create, review and eventually recertify</div>
+        <div class="rolechips" id="chips"></div>
+      </div>
+      <div class="pane ok-frame">
+        <h4>ABAC — one rule, any combination</h4>
+        <div class="countbig ok">1</div>
+        <div class="countsub">policy, regardless of how many dimensions you add</div>
+        <div class="policy">"Condition": {
+  "StringEquals": {
+    "aws:ResourceTag/dept":
+      "${aws:PrincipalTag/dept}",
+    "aws:ResourceTag/env":
+      "${aws:PrincipalTag/env}"
+  }
+}</div>
+      </div>
+    </div>
+  </div>
+  <div class="caption">
+    <div class="step-title">Role explosion</div>
+    <div class="step-body" id="explain">
+      Three departments, two environments, two permission levels is already 12 roles. The growth is
+      multiplicative, not additive — which is why RBAC estates quietly reach four figures.
+    </div>
+  </div>
+</div>
+
+<h2>How an ABAC decision is actually made</h2>
+<p>
+  Nothing is pre-computed. At request time the authorisation engine reads tags from both sides and
+  compares them.
+</p>
+
+<div class="stage-wrap">
+  <div class="scenarios" id="scenarios">
+    <button class="sc on" data-s="0">Tags match — allowed</button>
+    <button class="sc" data-s="1">Tags differ — denied</button>
+  </div>
+  <div class="stage">
+    <div class="tagrow">
+      <div class="tagbox" id="tPrin">
+        <h5>Principal</h5>
+        <span class="tg" id="pd">dept = finance</span>
+        <span class="tg" id="pe">env = prod</span>
+      </div>
+      <div class="vs" id="vs">compare</div>
+      <div class="tagbox" id="tRes">
+        <h5>Resource</h5>
+        <span class="tg" id="rd">dept = finance</span>
+        <span class="tg" id="re">env = prod</span>
+      </div>
+    </div>
+    <div class="flow" style="margin-top:18px">
+      <div class="node" id="dec" style="min-width:190px">
+        <div class="nl" id="decT">Awaiting evaluation</div>
+        <div class="ns" id="decS">no tags read yet</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="btn primary" id="bPlay">Play</button>
+    <button class="btn" id="bPrev">Back</button>
+    <button class="btn" id="bNext">Step</button>
+    <button class="btn" id="bReset">Reset</button>
+    <div class="dots" id="dots"></div>
+  </div>
+
+  <div class="caption">
+    <div class="step-title" id="stepTitle">Ready</div>
+    <div class="step-body" id="stepBody"></div>
+  </div>
+</div>
+
+<h2>Choosing between them</h2>
+
+<table>
+  <thead><tr><th></th><th>RBAC</th><th>ABAC</th></tr></thead>
+  <tbody>
+    <tr><td>Decision made</td><td>Up front, when the role is designed</td><td>At request time, from attributes</td></tr>
+    <tr><td>Scales with</td><td>Number of combinations — multiplicative</td><td>Number of rules — usually flat</td></tr>
+    <tr><td>Easy to audit?</td><td>Yes. "Who has this role" is one query</td><td>Harder. Effective access is computed, not listed</td></tr>
+    <tr><td>Onboarding a new team</td><td>Create a new set of roles</td><td>Tag them correctly; existing policy just works</td></tr>
+    <tr><td>Fails when</td><td>Dimensions multiply</td><td>Tags are wrong, missing or user-editable</td></tr>
+  </tbody>
+</table>
+
+<div class="callout bad">
+  <span class="t">ABAC's real failure mode</span>
+  <p>
+    Your access model is now only as good as your tagging discipline. An untagged resource is invisible
+    to policy; a mistagged one is a silent grant. And if a principal can edit their own tags, they can
+    grant themselves access — so tag-modification permissions must be locked down harder than the
+    resources themselves. Enforce tags at creation with policy-as-code rather than hoping people
+    remember.
+  </p>
+</div>
+
+<div class="callout info">
+  <span class="t">In practice you use both</span>
+  <p>
+    RBAC for coarse job function — "engineer", "auditor", "administrator" — and ABAC conditions layered
+    on top for the scoping dimensions like department, environment and data classification. This is what
+    most mature AWS estates actually look like, and saying so is a stronger answer than picking a side.
+  </p>
+</div>
+
+<h2>The interview angle</h2>
+
+<div class="callout ok">
+  <span class="t">"When would you choose ABAC over RBAC?"</span>
+  <p>
+    "When the number of role combinations is growing multiplicatively and the dimensions are things I can
+    express as reliable attributes. If I have four departments and three environments I will end up
+    maintaining a dozen near-identical roles, and that is the point where a tag-matching condition
+    replaces all of them and keeps working when a fifth department appears. What I would not do is adopt
+    ABAC without first fixing tagging — enforced at resource creation, and with tag-write permissions
+    tightly held, because otherwise self-service tagging becomes self-service privilege escalation."
+  </p>
+</div>
+
+<div class="prevnext">
+  <a href="tls-inspection.html">← TLS inspection</a>
+  <a href="k8s-admission.html">Next: Kubernetes admission →</a>
+</div>
+
+<footer class="site">
+  Part of a security architecture study set. See the AWS guide to
+  <a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/access_tags.html">ABAC with tags</a>.
+</footer>
+
+</div>
+
+<script src="assets/app.js"></script>
+<script>
+/* ---- role explosion calculator ---- */
+const DEPTS = ['fin', 'eng', 'hr', 'ops', 'legal', 'sales', 'mkt', 'data'];
+const ENVS = ['prod', 'dev', 'stage', 'dr', 'sbx'];
+const PERMS = ['ro', 'rw', 'admin', 'audit', 'deploy'];
+
+const sD = document.getElementById('sD'), sE = document.getElementById('sE'), sP = document.getElementById('sP');
+const chips = document.getElementById('chips');
+
+function recalc() {
+  const d = +sD.value, e = +sE.value, p = +sP.value;
+  document.getElementById('vD').textContent = d;
+  document.getElementById('vE').textContent = e;
+  document.getElementById('vP').textContent = p;
+
+  const total = d * e * p;
+  document.getElementById('rbacN').textContent = total;
+
+  const names = [];
+  for (let i = 0; i < d; i++)
+    for (let j = 0; j < e; j++)
+      for (let k = 0; k < p; k++)
+        names.push(`${DEPTS[i]}-${ENVS[j]}-${PERMS[k]}`);
+
+  const cap = 40;
+  chips.innerHTML = '';
+  names.slice(0, cap).forEach((n) => {
+    const s = document.createElement('span');
+    s.className = 'rolechip';
+    s.textContent = n;
+    chips.appendChild(s);
+  });
+  if (names.length > cap) {
+    const m = document.createElement('span');
+    m.className = 'more';
+    m.textContent = `+${names.length - cap} more`;
+    chips.appendChild(m);
+  }
+
+  const ex = document.getElementById('explain');
+  if (total >= 100) ex.textContent = `${total} roles. Nobody reviews this list properly, and access recertification becomes a rubber stamp. This is the point where RBAC has stopped being a control and become paperwork.`;
+  else if (total >= 40) ex.textContent = `${total} roles for what is conceptually one rule. Notice the names are all the same shape — that repetition is the signal you should be expressing this as attributes.`;
+  else ex.textContent = `${d} × ${e} × ${p} = ${total} roles. Growth is multiplicative, not additive. Add one more dimension and you multiply again.`;
+}
+[sD, sE, sP].forEach((s) => s.addEventListener('input', recalc));
+recalc();
+
+/* ---- tag matching stepper ---- */
+const $ = (id) => document.getElementById(id);
+let SC = 0;
+
+function reset() {
+  $('tPrin').className = 'tagbox'; $('tRes').className = 'tagbox';
+  ['pd', 'pe', 'rd', 're'].forEach((i) => ($(i).className = 'tg'));
+  $('dec').className = 'node';
+  $('decT').textContent = 'Awaiting evaluation';
+  $('decS').textContent = 'no tags read yet';
+  $('vs').textContent = 'compare';
+  $('rd').textContent = SC === 0 ? 'dept = finance' : 'dept = finance';
+  $('pd').textContent = SC === 0 ? 'dept = finance' : 'dept = hr';
+}
+
+const MATCH = [
+  { title: 'A request arrives with no pre-computed role',
+    body: 'The principal is not "finance-prod-rw". It is just an identity that happens to carry tags. Authorisation will be worked out from scratch, now.',
+    apply: () => {} },
+  { title: 'Read the principal tags',
+    body: 'The session carries <code>dept=finance</code> and <code>env=prod</code>. These may come from the identity provider, which is how you keep them authoritative rather than self-asserted.',
+    apply: () => { $('tPrin').className = 'tagbox on'; } },
+  { title: 'Read the resource tags',
+    body: 'The target resource is tagged <code>dept=finance</code>, <code>env=prod</code>. If it were untagged, the condition could not match and the request would fail — untagged means invisible to policy.',
+    apply: () => { $('tPrin').className = 'tagbox on'; $('tRes').className = 'tagbox on'; } },
+  { title: 'Compare, key by key',
+    body: 'The policy condition asks whether <code>ResourceTag/dept</code> equals <code>PrincipalTag/dept</code>, and the same for <code>env</code>. Both match.',
+    apply: () => { $('tPrin').className = 'tagbox ok'; $('tRes').className = 'tagbox ok'; ['pd', 'pe', 'rd', 're'].forEach((i) => ($(i).className = 'tg hit')); $('vs').textContent = '=='; } },
+  { title: 'Allowed — and note what did not happen',
+    body: 'Nobody created a role for this combination. The same single policy would have allowed an HR user against an HR resource, and will allow a department that does not exist yet.',
+    apply: () => { $('tPrin').className = 'tagbox ok'; $('tRes').className = 'tagbox ok'; ['pd', 'pe', 'rd', 're'].forEach((i) => ($(i).className = 'tg hit')); $('vs').textContent = '=='; $('dec').className = 'node ok'; $('decT').textContent = 'ALLOW'; $('decS').textContent = 'all tag conditions satisfied'; } },
+];
+
+const MISMATCH = [
+  { title: 'Same policy, different principal',
+    body: 'This time the identity carries <code>dept=hr</code>. The policy has not changed at all — not one character.',
+    apply: () => { $('pd').textContent = 'dept = hr'; } },
+  { title: 'Read both sides',
+    body: 'Principal is HR in production. The resource is still tagged as finance in production.',
+    apply: () => { $('pd').textContent = 'dept = hr'; $('tPrin').className = 'tagbox on'; $('tRes').className = 'tagbox on'; } },
+  { title: 'The dept condition fails',
+    body: '<code>hr</code> does not equal <code>finance</code>, so the condition is not satisfied. The <code>env</code> tags match, but every key in the condition must pass.',
+    apply: () => { $('pd').textContent = 'dept = hr'; $('tPrin').className = 'tagbox bad'; $('tRes').className = 'tagbox bad'; $('pd').className = 'tg miss'; $('rd').className = 'tg miss'; $('pe').className = 'tg hit'; $('re').className = 'tg hit'; $('vs').textContent = '≠'; } },
+  { title: 'Denied — with no role change required',
+    body: 'Cross-department access was prevented without anyone maintaining a deny list. Now the real question: <strong>who can edit those tags?</strong> If the HR user can retag themselves as finance, this control is decorative. Lock tag writes down harder than the data.',
+    apply: () => { $('pd').textContent = 'dept = hr'; $('tPrin').className = 'tagbox bad'; $('tRes').className = 'tagbox bad'; $('pd').className = 'tg miss'; $('rd').className = 'tg miss'; $('pe').className = 'tg hit'; $('re').className = 'tg hit'; $('vs').textContent = '≠'; $('dec').className = 'node bad'; $('decT').textContent = 'DENY'; $('decS').textContent = 'dept tag mismatch'; } },
+];
+
+const SETS = [MATCH, MISMATCH];
+const stepper = new Stepper({ steps: SETS[0], reset, delay: 2400 });
+
+document.querySelectorAll('#scenarios .sc').forEach((b) => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('#scenarios .sc').forEach((x) => x.classList.remove('on'));
+    b.classList.add('on');
+    SC = +b.dataset.s;
+    stepper.load(SETS[SC]);
+  });
+});
+</script>
+</body>
+</html>

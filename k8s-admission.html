@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kubernetes admission control — Security Concepts</title>
+<meta name="description" content="Follow a pod spec through the API server pipeline and watch admission webhooks mutate then reject it.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<style>
+  .pipe-row { display: flex; gap: 5px; margin-bottom: 18px; }
+  .pstage {
+    flex: 1; min-width: 0;
+    border: 1px solid var(--line); border-radius: 9px;
+    background: var(--bg-raise); padding: 9px 5px; text-align: center;
+    transition: all .3s var(--ease);
+  }
+  .pstage .pn { font-size: .6rem; color: var(--text-3); font-weight: 600; }
+  .pstage .pl { font-size: .67rem; color: var(--text-2); font-weight: 560; margin-top: 3px; line-height: 1.3; }
+  .pstage.on { border-color: var(--accent); background: #16233c; transform: translateY(-3px); box-shadow: 0 0 0 3px rgba(110,168,254,.12); }
+  .pstage.pass { border-color: var(--ok); background: rgba(74,222,128,.07); }
+  .pstage.pass .pl { color: var(--ok); }
+  .pstage.block { border-color: var(--bad); background: rgba(248,113,113,.1); }
+  .pstage.block .pl { color: var(--bad); }
+  .pstage.skip { opacity: .28; }
+  @media (max-width: 700px) { .pipe-row { flex-wrap: wrap; } .pstage { flex: 1 1 30%; } }
+</style>
+</head>
+<body>
+
+<div class="topbar"><div class="topbar-in">
+  <a class="brand" href="index.html">← Security Concepts</a>
+  <div class="spacer"></div>
+  <nav>
+    <a href="iam.html">IAM</a>
+    <a href="zero-trust.html">Zero Trust</a>
+    <a href="stride.html">STRIDE</a>
+    <a href="tls-inspection.html">TLS</a>
+    <a href="rbac-abac.html">RBAC/ABAC</a>
+    <a href="k8s-admission.html">K8s</a>
+    <a href="sabsa-togaf.html">SABSA</a>
+    <a href="mcp-agent-auth.html">AI agents</a>
+  </nav>
+</div></div>
+
+<div class="wrap">
+
+<header class="page">
+  <div class="eyebrow">Concept 06 · Platform</div>
+  <h1>Kubernetes admission control</h1>
+  <p class="lede">
+    This is where platform security is actually enforced. Not in a scanner, not in a policy document — in
+    the few milliseconds between <code>kubectl apply</code> and the object being written to etcd.
+  </p>
+</header>
+
+<div class="analogy">
+  <span class="tag">The analogy</span>
+  <p>
+    A <strong>restaurant kitchen</strong>. The waiter takes your order and checks you are a real customer
+    at a real table — that is <em>authentication</em>. They check that what you ordered is on the menu
+    you were given — <em>authorisation</em>.
+  </p>
+  <p>
+    Then the kitchen quietly <strong>adds things you did not ask for</strong>: the garnish, the allergen
+    label, the side salad that comes with everything. That is a
+    <strong>mutating admission webhook</strong>.
+  </p>
+  <p>
+    Then the head chef looks at the finished plate and can <strong>refuse to send it out</strong> — no
+    raw chicken, no matter who ordered it. That is a <strong>validating admission webhook</strong>. And
+    it happens <em>after</em> the garnish, which is why order matters: the chef judges the plate as it
+    will actually leave the kitchen.
+  </p>
+</div>
+
+<div class="stage-wrap">
+  <div class="scenarios" id="scenarios">
+    <button class="sc on" data-s="0">Accepted — with mutation</button>
+    <button class="sc" data-s="1">Rejected by policy</button>
+  </div>
+
+  <div class="stage">
+    <div class="pipe-row" id="pipe">
+      <div class="pstage"><div class="pn">1</div><div class="pl">AuthN</div></div>
+      <div class="pstage"><div class="pn">2</div><div class="pl">AuthZ<br>(RBAC)</div></div>
+      <div class="pstage"><div class="pn">3</div><div class="pl">Mutating<br>webhook</div></div>
+      <div class="pstage"><div class="pn">4</div><div class="pl">Schema<br>validation</div></div>
+      <div class="pstage"><div class="pn">5</div><div class="pl">Validating<br>webhook</div></div>
+      <div class="pstage"><div class="pn">6</div><div class="pl">etcd</div></div>
+    </div>
+
+    <pre class="yaml" id="yaml"></pre>
+  </div>
+
+  <div class="controls">
+    <button class="btn primary" id="bPlay">Play</button>
+    <button class="btn" id="bPrev">Back</button>
+    <button class="btn" id="bNext">Step</button>
+    <button class="btn" id="bReset">Reset</button>
+    <div class="dots" id="dots"></div>
+  </div>
+
+  <div class="caption">
+    <div class="step-title" id="stepTitle">Ready</div>
+    <div class="step-body" id="stepBody"></div>
+  </div>
+</div>
+
+<h2>What is actually happening</h2>
+
+<p>
+  The API server is the only way anything enters the cluster, which makes it the only place worth putting
+  a hard control. Everything after admission — the scheduler, the kubelet, the runtime — is downstream of
+  a decision that was already made.
+</p>
+
+<table>
+  <thead><tr><th>Stage</th><th>Question</th><th>Can it change the object?</th></tr></thead>
+  <tbody>
+    <tr><td>Authentication</td><td>Who is making this request?</td><td>No</td></tr>
+    <tr><td>Authorisation (RBAC)</td><td>May this identity create this kind of object here?</td><td>No</td></tr>
+    <tr><td>Mutating admission</td><td>What should we add or default?</td><td><strong>Yes</strong></td></tr>
+    <tr><td>Schema validation</td><td>Is this even valid Kubernetes?</td><td>No</td></tr>
+    <tr><td>Validating admission</td><td>Does the final object satisfy policy?</td><td>No — accept or reject only</td></tr>
+    <tr><td>etcd</td><td>Persist it</td><td>—</td></tr>
+  </tbody>
+</table>
+
+<div class="callout info">
+  <span class="t">Why mutating runs before validating</span>
+  <p>
+    So that policy judges the object as it will actually exist. If validation ran first, a mutating
+    webhook could inject something dangerous afterwards and nothing would re-check it. This ordering is a
+    favourite interview detail because it shows whether you have reasoned about the pipeline or just
+    memorised the names.
+  </p>
+</div>
+
+<h3>Build-time versus run-time — where to spend first</h3>
+<p>
+  A common design question: you have limited budget, do you put controls in CI or in the cluster? The
+  defensible answer is <strong>the cluster first</strong>, and here is why.
+</p>
+<p>
+  A CI check is advisory — it protects only the path that goes through CI. Admission control is
+  <em>mandatory</em>, because there is no way to create an object that bypasses the API server. Shift
+  left for fast developer feedback, but the enforcement point that actually holds the line is admission.
+  Ideally you run the same policies in both places so the CI failure and the cluster rejection say the
+  same thing.
+</p>
+
+<div class="callout warn">
+  <span class="t">The failure mode nobody plans for</span>
+  <p>
+    A webhook with <code>failurePolicy: Fail</code> that becomes unavailable will block every matching
+    operation cluster-wide — including the deployment that would fix it. A webhook with
+    <code>failurePolicy: Ignore</code> silently stops enforcing when it is down. Neither is
+    automatically right. Scope webhooks with namespace selectors, exclude
+    <code>kube-system</code>, run more than one replica, and know which way you fail.
+  </p>
+</div>
+
+<h3>Pod Security Standards versus a policy engine</h3>
+<table>
+  <thead><tr><th></th><th>Pod Security Admission</th><th>Kyverno / OPA Gatekeeper</th></tr></thead>
+  <tbody>
+    <tr><td>Scope</td><td>Pod security context only</td><td>Any resource, any field</td></tr>
+    <tr><td>Setup</td><td>A namespace label</td><td>A controller plus policy CRDs</td></tr>
+    <tr><td>Can mutate?</td><td>No</td><td>Yes</td></tr>
+    <tr><td>Use it for</td><td>The baseline every namespace gets</td><td>Registry allow-lists, required labels, ingress rules, image signing</td></tr>
+  </tbody>
+</table>
+<p>
+  Start with Pod Security Admission set to <code>restricted</code> on every namespace that can take it —
+  it is one label and it removes a whole class of problems. Add a policy engine for the organisation-
+  specific rules that PSA cannot express.
+</p>
+
+<h2>The interview angle</h2>
+
+<div class="callout ok">
+  <span class="t">"How would you stop people running privileged containers?"</span>
+  <p>
+    "Pod Security Admission in <code>restricted</code> mode as the namespace-level baseline, because it
+    is built in and costs one label. Then a validating policy in Kyverno for the things PSA does not
+    cover — images only from our registry, no <code>:latest</code> tags, required ownership labels. I
+    would run the same policies in CI so developers see the failure before they push, but the cluster is
+    the enforcement point because CI can be bypassed and the API server cannot. And I would deliberately
+    choose the <code>failurePolicy</code> per webhook, with namespace exclusions for
+    <code>kube-system</code>, so a webhook outage does not become a cluster outage."
+  </p>
+</div>
+
+<div class="prevnext">
+  <a href="rbac-abac.html">← RBAC vs ABAC</a>
+  <a href="sabsa-togaf.html">Next: SABSA and TOGAF →</a>
+</div>
+
+<footer class="site">
+  Part of a security architecture study set.
+</footer>
+
+</div>
+
+<script src="assets/app.js"></script>
+<script>
+const stages = [...document.querySelectorAll('#pipe .pstage')];
+const yamlEl = document.getElementById('yaml');
+
+function st(i, c) { if (stages[i]) stages[i].className = 'pstage ' + c; }
+function skipFrom(i) { for (let k = i; k < stages.length; k++) st(k, 'skip'); }
+function setYaml(h) { yamlEl.innerHTML = h; }
+
+const BASE_OK = `<span class="k">apiVersion</span>: v1
+<span class="k">kind</span>: Pod
+<span class="k">metadata</span>:
+  <span class="k">name</span>: orders-api
+  <span class="k">namespace</span>: payments
+<span class="k">spec</span>:
+  <span class="k">containers</span>:
+  - <span class="k">name</span>: api
+    <span class="k">image</span>: registry.corp/orders:1.4.2`;
+
+const MUTATED_OK = `<span class="k">apiVersion</span>: v1
+<span class="k">kind</span>: Pod
+<span class="k">metadata</span>:
+  <span class="k">name</span>: orders-api
+  <span class="k">namespace</span>: payments
+<span class="k">spec</span>:
+<span class="add">  serviceAccountName: orders-sa</span>
+<span class="add">  securityContext:</span>
+<span class="add">    runAsNonRoot: true</span>
+<span class="add">    seccompProfile: { type: RuntimeDefault }</span>
+  <span class="k">containers</span>:
+  - <span class="k">name</span>: api
+    <span class="k">image</span>: registry.corp/orders:1.4.2
+<span class="add">    securityContext:</span>
+<span class="add">      allowPrivilegeEscalation: false</span>
+<span class="add">      readOnlyRootFilesystem: true</span>
+<span class="add">  - name: istio-proxy      # sidecar injected</span>
+<span class="add">    image: istio/proxyv2:1.21</span>`;
+
+const BASE_BAD = `<span class="k">apiVersion</span>: v1
+<span class="k">kind</span>: Pod
+<span class="k">metadata</span>:
+  <span class="k">name</span>: debug-shell
+  <span class="k">namespace</span>: payments
+<span class="k">spec</span>:
+  <span class="k">containers</span>:
+  - <span class="k">name</span>: shell
+<span class="del">    image: nginx:latest</span>
+<span class="del">    securityContext:</span>
+<span class="del">      privileged: true</span>`;
+
+const MUTATED_BAD = `<span class="k">apiVersion</span>: v1
+<span class="k">kind</span>: Pod
+<span class="k">metadata</span>:
+  <span class="k">name</span>: debug-shell
+  <span class="k">namespace</span>: payments
+<span class="k">spec</span>:
+<span class="add">  serviceAccountName: default</span>
+  <span class="k">containers</span>:
+  - <span class="k">name</span>: shell
+<span class="del">    image: nginx:latest</span>
+<span class="del">    securityContext:</span>
+<span class="del">      privileged: true</span>
+<span class="add">  - name: istio-proxy      # sidecar injected</span>
+<span class="add">    image: istio/proxyv2:1.21</span>`;
+
+let SC = 0;
+function reset() {
+  stages.forEach((s) => (s.className = 'pstage'));
+  setYaml(SC === 0 ? BASE_OK : BASE_BAD);
+}
+
+const ACCEPT = [
+  { title: 'kubectl apply',
+    body: 'A developer submits a pod. This manifest is <em>not</em> what will end up running — several things are missing that the platform will add for them.',
+    apply: () => { setYaml(BASE_OK); } },
+  { title: '1 · Authentication',
+    body: 'The API server establishes who is calling — a client certificate, an OIDC token, or a service account token. It does not yet care what they want.',
+    apply: () => { st(0, 'on'); setTimeout(() => st(0, 'pass'), 400); } },
+  { title: '2 · Authorisation via RBAC',
+    body: 'May this identity create pods in the <code>payments</code> namespace? RBAC answers yes or no on the <strong>verb and resource</strong>. It says nothing about the contents — RBAC cannot see that the pod is privileged.',
+    apply: () => { st(0, 'pass'); st(1, 'on'); setTimeout(() => st(1, 'pass'), 400); } },
+  { title: '3 · Mutating admission — the kitchen adds the garnish',
+    body: 'Webhooks rewrite the object: a service account is bound, a hardened <code>securityContext</code> is defaulted, and a service mesh sidecar is injected. <strong>The developer asked for none of this.</strong> Secure-by-default lives here.',
+    apply: () => { st(0, 'pass'); st(1, 'pass'); st(2, 'on'); setYaml(MUTATED_OK); setTimeout(() => st(2, 'pass'), 400); } },
+  { title: '4 · Schema validation',
+    body: 'Is the mutated object still valid Kubernetes? A badly written webhook can produce something the API server cannot parse, and this is where that surfaces.',
+    apply: () => { [0, 1, 2].forEach((i) => st(i, 'pass')); st(3, 'on'); setYaml(MUTATED_OK); setTimeout(() => st(3, 'pass'), 400); } },
+  { title: '5 · Validating admission — the head chef checks the plate',
+    body: 'Kyverno evaluates the <strong>final</strong> object: image comes from the approved registry, tag is pinned, <code>runAsNonRoot</code> is set, ownership labels present. All satisfied, so it passes.',
+    apply: () => { [0, 1, 2, 3].forEach((i) => st(i, 'pass')); st(4, 'on'); setYaml(MUTATED_OK); setTimeout(() => st(4, 'pass'), 400); } },
+  { title: '6 · Written to etcd',
+    body: 'Only now does the object exist. The scheduler picks it up and a kubelet runs it — hardened, with a sidecar, on a service account nobody had to remember to request.',
+    apply: () => { [0, 1, 2, 3, 4].forEach((i) => st(i, 'pass')); st(5, 'pass'); setYaml(MUTATED_OK); } },
+];
+
+const REJECT = [
+  { title: 'A debug pod, submitted in a hurry',
+    body: 'Someone needs a shell in production. Note two problems: <code>nginx:latest</code> is an unpinned tag from a public registry, and <code>privileged: true</code> effectively means root on the node.',
+    apply: () => { setYaml(BASE_BAD); } },
+  { title: '1–2 · AuthN and RBAC both pass',
+    body: 'This is the uncomfortable part. The user is legitimate and genuinely does have permission to create pods here. <strong>RBAC has no opinion about privileged containers</strong> — it only governs verbs and resources.',
+    apply: () => { st(0, 'pass'); st(1, 'on'); setTimeout(() => st(1, 'pass'), 400); } },
+  { title: '3 · Mutating webhooks still run',
+    body: 'Defaults and the sidecar are added as usual. The mutating stage is not a gate — it does not reject anything, it only rewrites. The dangerous fields are untouched.',
+    apply: () => { st(0, 'pass'); st(1, 'pass'); st(2, 'on'); setYaml(MUTATED_BAD); setTimeout(() => st(2, 'pass'), 400); } },
+  { title: '4 · Schema is fine',
+    body: 'It is perfectly valid Kubernetes. Valid and safe are different questions, and only one of them has been asked so far.',
+    apply: () => { [0, 1, 2].forEach((i) => st(i, 'pass')); st(3, 'on'); setYaml(MUTATED_BAD); setTimeout(() => st(3, 'pass'), 400); } },
+  { title: '5 · Validating admission rejects it',
+    body: 'Two policies fire at once: <code>disallow-latest-tag</code> and <code>disallow-privileged</code>. The request is refused and the developer gets the policy name in the error, which is why policy messages should read like guidance rather than a stack trace.',
+    apply: () => { [0, 1, 2, 3].forEach((i) => st(i, 'pass')); st(4, 'block'); skipFrom(5); setYaml(MUTATED_BAD); } },
+  { title: 'Nothing was written',
+    body: 'The pod never reached etcd, so it was never scheduled and never ran. Compare this to a scanner that would have found the same thing <em>after</em> it was running in production. That gap — between detecting and preventing — is the whole argument for admission control.',
+    apply: () => { [0, 1, 2, 3].forEach((i) => st(i, 'pass')); st(4, 'block'); skipFrom(5); setYaml(MUTATED_BAD); } },
+];
+
+const SETS = [ACCEPT, REJECT];
+const stepper = new Stepper({ steps: SETS[0], reset, delay: 2500 });
+
+document.querySelectorAll('#scenarios .sc').forEach((b) => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('#scenarios .sc').forEach((x) => x.classList.remove('on'));
+    b.classList.add('on');
+    SC = +b.dataset.s;
+    stepper.load(SETS[SC]);
+  });
+});
+</script>
+</body>
+</html>

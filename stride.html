@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STRIDE threat modelling — Security Concepts</title>
+<meta name="description" content="Build a data flow diagram, drop in trust boundaries, then walk each STRIDE threat onto the element it belongs to.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<style>
+  .dfd { width: 100%; height: auto; display: block; }
+  .dfd g.el { opacity: 0; transition: opacity .5s var(--ease); }
+  .dfd g.el.show { opacity: 1; }
+  .dfd .bnd { opacity: 0; transition: opacity .5s var(--ease); }
+  .dfd .bnd.show { opacity: 1; }
+  .dfd .badge { opacity: 0; transform-box: fill-box; transform-origin: center; transition: opacity .4s var(--ease); }
+  .dfd .badge.show { opacity: 1; }
+  .dfd .shape { fill: #131824; stroke: #2b3448; stroke-width: 1.6; transition: all .4s var(--ease); }
+  .dfd .lit .shape { stroke: #fbbf24; fill: #241f0f; }
+  .dfd .flow-l { stroke: #4a5670; stroke-width: 1.8; transition: all .4s var(--ease); }
+  .dfd .lit .flow-l { stroke: #fbbf24; stroke-width: 2.6; }
+  .dfd text { font-family: var(--sans); fill: #cbd4e6; }
+  .dfd .sub { fill: #6f7b93; font-size: 10px; }
+  .letters { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 14px; justify-content: center; }
+  .letter {
+    width: 30px; height: 30px; border-radius: 8px;
+    display: grid; place-items: center;
+    font-weight: 700; font-size: .84rem;
+    border: 1px solid var(--line); color: var(--text-3);
+    background: var(--bg-raise); transition: all .3s var(--ease);
+  }
+  .letter.on { border-color: var(--warn); color: #08121f; background: var(--warn); transform: translateY(-2px); }
+  .letter.done { border-color: var(--warn-dim); color: var(--warn); }
+</style>
+</head>
+<body>
+
+<div class="topbar"><div class="topbar-in">
+  <a class="brand" href="index.html">← Security Concepts</a>
+  <div class="spacer"></div>
+  <nav>
+    <a href="iam.html">IAM</a>
+    <a href="zero-trust.html">Zero Trust</a>
+    <a href="stride.html">STRIDE</a>
+    <a href="tls-inspection.html">TLS</a>
+    <a href="rbac-abac.html">RBAC/ABAC</a>
+    <a href="k8s-admission.html">K8s</a>
+    <a href="sabsa-togaf.html">SABSA</a>
+    <a href="mcp-agent-auth.html">AI agents</a>
+  </nav>
+</div></div>
+
+<div class="wrap">
+
+<header class="page">
+  <div class="eyebrow">Concept 03 · Design</div>
+  <h1>STRIDE threat modelling</h1>
+  <p class="lede">
+    Threat modelling has a reputation for being a workshop that produces a document nobody reads. Done
+    properly it is much simpler than that: draw the system, mark where trust changes, then ask six
+    questions at each place it does.
+  </p>
+</header>
+
+<div class="analogy">
+  <span class="tag">The analogy</span>
+  <p>
+    You have just moved into a house. You walk around it once, slowly, and at every door, window, letter
+    box and side gate you ask the same question: <strong>"how would someone get in here, and what would
+    stop them?"</strong> You are not predicting a specific burglar. You are enumerating openings.
+  </p>
+  <p>
+    STRIDE is that walk, with a checklist so you do not forget the loft hatch. The
+    <strong>data flow diagram</strong> is the floor plan. The <strong>trust boundaries</strong> are the
+    walls between "outside" and "inside". And the six letters are the six ways in.
+  </p>
+</div>
+
+<div class="stage-wrap">
+  <div class="stage">
+    <svg class="dfd" viewBox="0 0 760 300" role="img" aria-label="Data flow diagram with STRIDE threats">
+      <!-- trust boundaries -->
+      <g class="bnd" id="b1">
+        <line x1="152" y1="16" x2="152" y2="284" stroke="#f87171" stroke-width="1.6" stroke-dasharray="7 6" opacity=".8"/>
+        <text x="156" y="28" font-size="10" fill="#f87171">internet ┆ dmz</text>
+      </g>
+      <g class="bnd" id="b2">
+        <line x1="512" y1="16" x2="512" y2="284" stroke="#f87171" stroke-width="1.6" stroke-dasharray="7 6" opacity=".8"/>
+        <text x="516" y="28" font-size="10" fill="#f87171">app ┆ data</text>
+      </g>
+      <g class="bnd" id="b3">
+        <rect x="330" y="18" width="150" height="66" rx="10" fill="none" stroke="#f87171" stroke-width="1.4" stroke-dasharray="7 6" opacity=".8"/>
+        <text x="336" y="98" font-size="10" fill="#f87171">third party</text>
+      </g>
+
+      <!-- flows -->
+      <g class="el" id="f1"><line class="flow-l" x1="120" y1="160" x2="188" y2="160" marker-end="url(#ar)"/></g>
+      <g class="el" id="f2"><line class="flow-l" x1="304" y1="160" x2="352" y2="160" marker-end="url(#ar)"/></g>
+      <g class="el" id="f3"><line class="flow-l" x1="468" y1="160" x2="552" y2="160" marker-end="url(#ar)"/></g>
+      <g class="el" id="f4"><line class="flow-l" x1="406" y1="136" x2="406" y2="90" marker-end="url(#ar)"/></g>
+
+      <defs>
+        <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M0,0 L10,5 L0,10 z" fill="#4a5670"/>
+        </marker>
+      </defs>
+
+      <!-- nodes -->
+      <g class="el" id="nUser">
+        <rect class="shape" x="20" y="136" width="100" height="48" rx="4"/>
+        <text x="70" y="158" font-size="12" text-anchor="middle">Customer</text>
+        <text class="sub" x="70" y="173" text-anchor="middle">external entity</text>
+      </g>
+      <g class="el" id="nWeb">
+        <rect class="shape" x="188" y="136" width="116" height="48" rx="24"/>
+        <text x="246" y="158" font-size="12" text-anchor="middle">Web app</text>
+        <text class="sub" x="246" y="173" text-anchor="middle">process</text>
+      </g>
+      <g class="el" id="nApi">
+        <rect class="shape" x="352" y="136" width="116" height="48" rx="24"/>
+        <text x="410" y="158" font-size="12" text-anchor="middle">Order API</text>
+        <text class="sub" x="410" y="173" text-anchor="middle">process</text>
+      </g>
+      <g class="el" id="nDb">
+        <rect class="shape" x="552" y="136" width="124" height="48" rx="4"/>
+        <line x1="552" y1="150" x2="676" y2="150" stroke="#2b3448" stroke-width="1.2"/>
+        <text x="614" y="167" font-size="12" text-anchor="middle">Orders DB</text>
+        <text class="sub" x="614" y="180" text-anchor="middle">data store</text>
+      </g>
+      <g class="el" id="nPay">
+        <rect class="shape" x="348" y="30" width="116" height="44" rx="4"/>
+        <text x="406" y="50" font-size="12" text-anchor="middle">Payment</text>
+        <text class="sub" x="406" y="64" text-anchor="middle">third party</text>
+      </g>
+
+      <!-- threat badges -->
+      <g class="badge" id="gS"><circle cx="154" cy="118" r="14" fill="#fbbf24"/><text x="154" y="123" font-size="14" font-weight="700" fill="#08121f" text-anchor="middle">S</text></g>
+      <g class="badge" id="gT"><circle cx="328" cy="118" r="14" fill="#fbbf24"/><text x="328" y="123" font-size="14" font-weight="700" fill="#08121f" text-anchor="middle">T</text></g>
+      <g class="badge" id="gR"><circle cx="410" cy="212" r="14" fill="#fbbf24"/><text x="410" y="217" font-size="14" font-weight="700" fill="#08121f" text-anchor="middle">R</text></g>
+      <g class="badge" id="gI"><circle cx="700" cy="130" r="14" fill="#fbbf24"/><text x="700" y="135" font-size="14" font-weight="700" fill="#08121f" text-anchor="middle">I</text></g>
+      <g class="badge" id="gD"><circle cx="246" cy="212" r="14" fill="#fbbf24"/><text x="246" y="217" font-size="14" font-weight="700" fill="#08121f" text-anchor="middle">D</text></g>
+      <g class="badge" id="gE"><circle cx="510" cy="118" r="14" fill="#fbbf24"/><text x="510" y="123" font-size="14" font-weight="700" fill="#08121f" text-anchor="middle">E</text></g>
+    </svg>
+
+    <div class="letters" id="letters">
+      <div class="letter" data-l="S">S</div>
+      <div class="letter" data-l="T">T</div>
+      <div class="letter" data-l="R">R</div>
+      <div class="letter" data-l="I">I</div>
+      <div class="letter" data-l="D">D</div>
+      <div class="letter" data-l="E">E</div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="btn primary" id="bPlay">Play</button>
+    <button class="btn" id="bPrev">Back</button>
+    <button class="btn" id="bNext">Step</button>
+    <button class="btn" id="bReset">Reset</button>
+    <div class="dots" id="dots"></div>
+  </div>
+
+  <div class="caption">
+    <div class="step-title" id="stepTitle">Ready</div>
+    <div class="step-body" id="stepBody"></div>
+  </div>
+</div>
+
+<h2>What is actually happening</h2>
+
+<p>
+  The diagram does the work. Most people rush past it to get to the threat list, which is exactly
+  backwards — a wrong diagram produces a confident, wrong threat model. Get four things on the page:
+  <strong>external entities</strong>, <strong>processes</strong>, <strong>data stores</strong>, and the
+  <strong>flows</strong> between them. Then draw the trust boundaries.
+</p>
+
+<div class="callout info">
+  <span class="t">Threats cluster where flows cross boundaries</span>
+  <p>
+    This is the single most useful heuristic in threat modelling. You do not need to apply all six
+    letters to all elements — you need to look hard at every arrow that crosses a dashed line, because
+    that is where one thing stops being responsible and another starts.
+  </p>
+</div>
+
+<table>
+  <thead><tr><th>Letter</th><th>Threat</th><th>Property it breaks</th><th>Typical control</th></tr></thead>
+  <tbody>
+    <tr><td><strong>S</strong></td><td>Spoofing</td><td>Authentication</td><td>MFA, mTLS, signed tokens</td></tr>
+    <tr><td><strong>T</strong></td><td>Tampering</td><td>Integrity</td><td>TLS, signing, input validation</td></tr>
+    <tr><td><strong>R</strong></td><td>Repudiation</td><td>Non-repudiation</td><td>Tamper-evident audit logs</td></tr>
+    <tr><td><strong>I</strong></td><td>Information disclosure</td><td>Confidentiality</td><td>Encryption, least privilege, masking</td></tr>
+    <tr><td><strong>D</strong></td><td>Denial of service</td><td>Availability</td><td>Rate limits, quotas, autoscaling</td></tr>
+    <tr><td><strong>E</strong></td><td>Elevation of privilege</td><td>Authorisation</td><td>Parameterised queries, scoped roles</td></tr>
+  </tbody>
+</table>
+
+<h3>In the cloud, the diagram needs more than a network view</h3>
+<p>
+  A traditional data flow diagram will not surface the two threat paths responsible for a large share of
+  real cloud incidents. Add these explicitly:
+</p>
+<ul>
+  <li><strong>IAM roles and their trust policies</strong> — who can assume what is a data flow, even though no packet is involved.</li>
+  <li><strong>The instance metadata endpoint</strong> — mark it as its own trust boundary. Server-side request forgery reaching it turns a web bug into stolen credentials.</li>
+  <li><strong>Service-to-service calls</strong> — every managed-service call is a flow crossing a boundary you do not control.</li>
+</ul>
+<p>
+  Then use <strong>MITRE ATT&amp;CK for Cloud</strong> as a completeness check afterwards: walk the
+  tactics and confirm your model has at least one threat for each one relevant to the workload. Gaps are
+  where you stopped thinking, not where risk stopped existing.
+</p>
+
+<h2>The interview angle</h2>
+
+<div class="callout ok">
+  <span class="t">"What makes a threat model useful rather than decorative?"</span>
+  <p>
+    "A useful one changes the design. If the output is a document and the architecture ships unchanged,
+    it was theatre. I judge it by three things: did it happen early enough that changing the design was
+    still cheap, did every identified threat get an owner and a decision — mitigate, accept, transfer —
+    rather than just a severity, and is it short enough that someone will actually re-open it when the
+    system changes. A threat model that is a living one-pager beats a forty-page artefact nobody reopens."
+  </p>
+</div>
+
+<div class="callout warn">
+  <span class="t">The follow-up you should expect</span>
+  <p>
+    "How do you scale this across fifty engineering teams?" You cannot personally model fifty systems.
+    The answer is a lightweight self-serve template, a security champions network, and your own time
+    spent only on the tier-1 systems and on reviewing what the champions produce.
+  </p>
+</div>
+
+<div class="prevnext">
+  <a href="zero-trust.html">← Zero Trust</a>
+  <a href="tls-inspection.html">Next: TLS inspection →</a>
+</div>
+
+<footer class="site">
+  Part of a security architecture study set. STRIDE originates from Microsoft; see also OWASP's threat
+  modelling guidance.
+</footer>
+
+</div>
+
+<script src="assets/app.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const show = (id) => $(id).classList.add('show');
+const lit = (id, on) => $(id).classList.toggle('lit', on !== false);
+
+const LETTERS = [...document.querySelectorAll('#letters .letter')];
+function letter(ch) {
+  LETTERS.forEach((l) => {
+    if (l.dataset.l === ch) l.className = 'letter on';
+    else if (l.classList.contains('on')) l.className = 'letter done';
+  });
+}
+
+const ALL_EL = ['f1', 'f2', 'f3', 'f4', 'nUser', 'nWeb', 'nApi', 'nDb', 'nPay'];
+const ALL_BND = ['b1', 'b2', 'b3'];
+const ALL_BADGE = ['gS', 'gT', 'gR', 'gI', 'gD', 'gE'];
+
+function reset() {
+  [...ALL_EL, ...ALL_BND, ...ALL_BADGE].forEach((id) => $(id).classList.remove('show'));
+  ALL_EL.forEach((id) => $(id).classList.remove('lit'));
+  LETTERS.forEach((l) => (l.className = 'letter'));
+}
+
+const steps = [
+  {
+    title: 'Draw the things',
+    body: 'A customer places an order. Four kinds of element only: <strong>external entities</strong> (square), <strong>processes</strong> (rounded), <strong>data stores</strong> (open-sided), and the third party you call out to.',
+    apply: () => { ['nUser', 'nWeb', 'nApi', 'nDb', 'nPay'].forEach(show); },
+  },
+  {
+    title: 'Draw the flows',
+    body: 'Now the arrows — who talks to whom, and in which direction. If you cannot draw an arrow, you do not understand that part of the system yet, and that is itself a finding.',
+    apply: () => { ['nUser', 'nWeb', 'nApi', 'nDb', 'nPay', 'f1', 'f2', 'f3', 'f4'].forEach(show); },
+  },
+  {
+    title: 'Mark where trust changes',
+    body: 'Three boundaries here: the internet meeting your DMZ, the application tier meeting the data tier, and the edge of the third party. <strong>Every arrow crossing a dashed line is where you concentrate.</strong>',
+    apply: () => { [...ALL_EL, ...ALL_BND].forEach(show); },
+  },
+  {
+    title: 'S — Spoofing, at the internet boundary',
+    body: 'Can someone claim to be a customer they are not? Session token replay, credential stuffing, a forged JWT because the signature is not verified. <em>Control: strong authentication and properly validated tokens.</em>',
+    apply: () => { [...ALL_EL, ...ALL_BND].forEach(show); show('gS'); lit('f1'); letter('S'); },
+  },
+  {
+    title: 'T — Tampering, on the way to the API',
+    body: 'Can the request be modified in flight, or can the client send a price the server trusts? This is where "the front end already validated it" becomes an incident. <em>Control: TLS, plus server-side validation that never trusts client input.</em>',
+    apply: () => { [...ALL_EL, ...ALL_BND].forEach(show); ['gS', 'gT'].forEach(show); lit('f2'); letter('T'); },
+  },
+  {
+    title: 'R — Repudiation, at the order process',
+    body: 'A customer denies placing an order, or an insider changes one and there is no trace. If the audit log lives on the same host and the same admin can edit it, you have logging but not non-repudiation. <em>Control: append-only, off-host, tamper-evident logs.</em>',
+    apply: () => { [...ALL_EL, ...ALL_BND].forEach(show); ['gS', 'gT', 'gR'].forEach(show); lit('nApi'); letter('R'); },
+  },
+  {
+    title: 'I — Information disclosure, at the data store',
+    body: 'Card data or personal data read by something that should not see it — an over-permissive database role, an unencrypted backup, a verbose error message returning rows. <em>Control: encryption, least privilege, and masking in non-production.</em>',
+    apply: () => { [...ALL_EL, ...ALL_BND].forEach(show); ['gS', 'gT', 'gR', 'gI'].forEach(show); lit('nDb'); letter('I'); },
+  },
+  {
+    title: 'D — Denial of service, at the web tier',
+    body: 'The cheapest request for the attacker that is the most expensive for you. Often not volumetric — a single unbounded search query can do it. <em>Control: rate limiting, quotas, pagination, timeouts.</em>',
+    apply: () => { [...ALL_EL, ...ALL_BND].forEach(show); ['gS', 'gT', 'gR', 'gI', 'gD'].forEach(show); lit('nWeb'); letter('D'); },
+  },
+  {
+    title: 'E — Elevation of privilege, crossing into data',
+    body: 'Injection that turns an ordinary query into an administrative one, or an API role with far more database privilege than the endpoint needs. <em>Control: parameterised queries, and a database role scoped to exactly the tables this service uses.</em>',
+    apply: () => { [...ALL_EL, ...ALL_BND].forEach(show); ALL_BADGE.forEach(show); lit('f3'); letter('E'); },
+  },
+  {
+    title: 'Now make it useful',
+    body: 'Six letters, six threats, one diagram. The model only counts if each threat leaves with an <strong>owner</strong> and a <strong>decision</strong> — mitigate, accept or transfer. A list of severities with no owners is the decorative kind.',
+    apply: () => { [...ALL_EL, ...ALL_BND, ...ALL_BADGE].forEach(show); LETTERS.forEach((l) => (l.className = 'letter done')); },
+  },
+];
+
+new Stepper({ steps, reset, delay: 2600 });
+</script>
+</body>
+</html>

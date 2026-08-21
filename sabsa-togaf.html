@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SABSA and TOGAF — Security Concepts</title>
+<meta name="description" content="How SABSA's six layers run in parallel with the TOGAF ADM phases, and what goes wrong when security is bolted on at Phase D.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<style>
+  .map { width: 100%; height: auto; display: block; }
+  .map .bx { fill: #131824; stroke: #2b3448; stroke-width: 1.5; transition: all .4s var(--ease); }
+  .map g.row.on .bx { stroke: var(--accent); fill: #16233c; }
+  .map g.row.ok .bx { stroke: var(--ok); fill: rgba(74,222,128,.07); }
+  .map g.row.bad .bx { stroke: var(--bad); fill: rgba(248,113,113,.1); }
+  .map g.row.dim { opacity: .3; }
+  .map text { font-family: var(--sans); fill: #cbd4e6; }
+  .map .t1 { font-size: 12px; font-weight: 600; }
+  .map .t2 { font-size: 9.5px; fill: #6f7b93; }
+  .map .link {
+    stroke: var(--accent); stroke-width: 2; fill: none;
+    stroke-dasharray: 340; stroke-dashoffset: 340;
+    transition: stroke-dashoffset .7s var(--ease), stroke .3s;
+    opacity: .85;
+  }
+  .map .link.draw { stroke-dashoffset: 0; }
+  .map .link.late { stroke: var(--bad); stroke-dasharray: 6 5; animation: none; }
+  .map .hdr { font-size: 10px; fill: #6f7b93; letter-spacing: .1em; font-weight: 700; }
+
+  .costwrap { margin-top: 16px; }
+  .costbar {
+    height: 10px; border-radius: 999px; background: var(--bg-raise-2);
+    border: 1px solid var(--line); overflow: hidden;
+  }
+  .costfill {
+    height: 100%; width: 0%;
+    background: linear-gradient(90deg, var(--ok), var(--warn), var(--bad));
+    transition: width .8s var(--ease);
+  }
+  .costlbl { font-size: .72rem; color: var(--text-3); margin-top: 6px; text-align: center; }
+</style>
+</head>
+<body>
+
+<div class="topbar"><div class="topbar-in">
+  <a class="brand" href="index.html">← Security Concepts</a>
+  <div class="spacer"></div>
+  <nav>
+    <a href="iam.html">IAM</a>
+    <a href="zero-trust.html">Zero Trust</a>
+    <a href="stride.html">STRIDE</a>
+    <a href="tls-inspection.html">TLS</a>
+    <a href="rbac-abac.html">RBAC/ABAC</a>
+    <a href="k8s-admission.html">K8s</a>
+    <a href="sabsa-togaf.html">SABSA</a>
+    <a href="mcp-agent-auth.html">AI agents</a>
+  </nav>
+</div></div>
+
+<div class="wrap">
+
+<header class="page">
+  <div class="eyebrow">Concept 07 · Frameworks</div>
+  <h1>SABSA and TOGAF</h1>
+  <p class="lede">
+    Consulting and banking panels ask about these by name. The useful thing to know is not the layer
+    definitions — it is that they are meant to run <strong>in parallel</strong>, and that most
+    organisations get the timing exactly backwards.
+  </p>
+</header>
+
+<div class="analogy">
+  <span class="tag">The analogy</span>
+  <p>
+    You are building a house. In the good version, the security consultant is
+    <strong>in the room while the plans are being drawn</strong>. They say: the safe should not share a
+    wall with the garage, the server room needs its own circuit, and this glass frontage will never be
+    securable. All of that is free to change — it is a pencil line on a drawing.
+  </p>
+  <p>
+    In the bad version they are called <strong>after the walls are up</strong>. Now the same three points
+    cost a rebuild, and you will not do it. You will bolt on cameras and an alarm and call it defence in
+    depth, but the building is permanently the wrong shape.
+  </p>
+  <p>
+    TOGAF is the process of drawing and building the house. SABSA is the security consultant. The whole
+    argument is about <em>when they are in the room</em>.
+  </p>
+</div>
+
+<div class="stage-wrap">
+  <div class="scenarios" id="scenarios">
+    <button class="sc on" data-s="0">Integrated — security from Phase A</button>
+    <button class="sc" data-s="1">Bolted on at Phase D</button>
+  </div>
+
+  <div class="stage">
+    <svg class="map" viewBox="0 0 700 410" role="img" aria-label="SABSA layers mapped to TOGAF ADM phases">
+      <text class="hdr" x="20" y="16">SABSA LAYERS</text>
+      <text class="hdr" x="480" y="16">TOGAF ADM</text>
+
+      <!-- links -->
+      <path class="link" id="k0" d="M225,52 C330,52 370,52 475,52"/>
+      <path class="link" id="k1" d="M225,110 C330,110 370,110 475,110"/>
+      <path class="link" id="k2" d="M225,168 C330,168 370,168 475,168"/>
+      <path class="link" id="k3" d="M225,226 C330,226 370,226 475,226"/>
+      <path class="link" id="k4" d="M225,284 C330,284 370,284 475,284"/>
+      <path class="link" id="k5" d="M225,342 C330,342 370,342 475,342"/>
+      <path class="link" id="kLate" d="M225,226 C330,226 370,226 475,226"/>
+
+      <!-- SABSA -->
+      <g class="row" id="s0"><rect class="bx" x="20" y="30" width="205" height="44" rx="8"/>
+        <text class="t1" x="34" y="50">Contextual</text><text class="t2" x="34" y="64">business risk, security attributes</text></g>
+      <g class="row" id="s1"><rect class="bx" x="20" y="88" width="205" height="44" rx="8"/>
+        <text class="t1" x="34" y="108">Conceptual</text><text class="t2" x="34" y="122">policy, trust model, domains</text></g>
+      <g class="row" id="s2"><rect class="bx" x="20" y="146" width="205" height="44" rx="8"/>
+        <text class="t1" x="34" y="166">Logical</text><text class="t2" x="34" y="180">security services, info flows</text></g>
+      <g class="row" id="s3"><rect class="bx" x="20" y="204" width="205" height="44" rx="8"/>
+        <text class="t1" x="34" y="224">Physical</text><text class="t2" x="34" y="238">mechanisms and technologies</text></g>
+      <g class="row" id="s4"><rect class="bx" x="20" y="262" width="205" height="44" rx="8"/>
+        <text class="t1" x="34" y="282">Component</text><text class="t2" x="34" y="296">specific products and standards</text></g>
+      <g class="row" id="s5"><rect class="bx" x="20" y="320" width="205" height="44" rx="8"/>
+        <text class="t1" x="34" y="340">Operational</text><text class="t2" x="34" y="354">running it, day to day</text></g>
+
+      <!-- TOGAF -->
+      <g class="row" id="t0"><rect class="bx" x="475" y="30" width="205" height="44" rx="8"/>
+        <text class="t1" x="489" y="50">Phase A — Vision</text><text class="t2" x="489" y="64">scope, stakeholders, drivers</text></g>
+      <g class="row" id="t1"><rect class="bx" x="475" y="88" width="205" height="44" rx="8"/>
+        <text class="t1" x="489" y="108">Phase B — Business</text><text class="t2" x="489" y="122">capabilities and processes</text></g>
+      <g class="row" id="t2"><rect class="bx" x="475" y="146" width="205" height="44" rx="8"/>
+        <text class="t1" x="489" y="166">Phase C — Info systems</text><text class="t2" x="489" y="180">data and application</text></g>
+      <g class="row" id="t3"><rect class="bx" x="475" y="204" width="205" height="44" rx="8"/>
+        <text class="t1" x="489" y="224">Phase D — Technology</text><text class="t2" x="489" y="238">infrastructure and platform</text></g>
+      <g class="row" id="t4"><rect class="bx" x="475" y="262" width="205" height="44" rx="8"/>
+        <text class="t1" x="489" y="282">Phase E / F — Planning</text><text class="t2" x="489" y="296">opportunities and migration</text></g>
+      <g class="row" id="t5"><rect class="bx" x="475" y="320" width="205" height="44" rx="8"/>
+        <text class="t1" x="489" y="340">Phase G / H — Govern</text><text class="t2" x="489" y="354">implementation and change</text></g>
+    </svg>
+
+    <div class="costwrap">
+      <div class="costbar"><div class="costfill" id="cost"></div></div>
+      <div class="costlbl" id="costLbl">cost of changing a security decision</div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="btn primary" id="bPlay">Play</button>
+    <button class="btn" id="bPrev">Back</button>
+    <button class="btn" id="bNext">Step</button>
+    <button class="btn" id="bReset">Reset</button>
+    <div class="dots" id="dots"></div>
+  </div>
+
+  <div class="caption">
+    <div class="step-title" id="stepTitle">Ready</div>
+    <div class="step-body" id="stepBody"></div>
+  </div>
+</div>
+
+<h2>What is actually happening</h2>
+
+<p>
+  TOGAF is an <strong>enterprise architecture method</strong> — its Architecture Development Method is a
+  cycle for getting from business strategy to implemented technology. SABSA is a
+  <strong>security architecture method</strong> built on the same premise: start from the business, not
+  from the technology.
+</p>
+<p>
+  Because they share that premise, they overlay cleanly. SABSA's layers are not a separate workstream
+  that runs afterwards — each one is meant to run alongside the ADM phase that asks the same kind of
+  question.
+</p>
+
+<table>
+  <thead><tr><th>SABSA layer</th><th>Whose view</th><th>Runs alongside</th></tr></thead>
+  <tbody>
+    <tr><td>Contextual</td><td>The business</td><td>Phase A, and into B</td></tr>
+    <tr><td>Conceptual</td><td>The architect</td><td>Phase B, and into C</td></tr>
+    <tr><td>Logical</td><td>The designer</td><td>Phase C</td></tr>
+    <tr><td>Physical</td><td>The builder</td><td>Phase D</td></tr>
+    <tr><td>Component</td><td>The tradesman</td><td>Phase E and F</td></tr>
+    <tr><td>Operational</td><td>The service manager</td><td>Phase G and H</td></tr>
+  </tbody>
+</table>
+
+<div class="callout info">
+  <span class="t">The one sentence worth memorising</span>
+  <p>
+    Security requirements belong in <strong>Phase A</strong>, expressed as business attributes, alongside
+    every other business requirement — not in Phase D as a technology concern. SABSA's contextual and
+    conceptual layers run in parallel with ADM Phases A and B. Most candidates state this backwards, and
+    stating it correctly signals you have worked with the frameworks rather than read a summary.
+  </p>
+</div>
+
+<h3>Business attributes — the actual mechanism</h3>
+<p>
+  The device SABSA uses to make security business-driven is the <strong>business attribute profile</strong>.
+  Instead of "we need encryption", you elicit attributes the business cares about — <em>confidential</em>,
+  <em>available</em>, <em>auditable</em>, <em>recoverable</em> — and give each one a
+  <strong>measurable performance target</strong>. "Recoverable" becomes "restore to service within four
+  hours". Now it is traceable: every control downstream exists because it serves a named attribute with a
+  number attached, and any control that serves none is a candidate for deletion.
+</p>
+<p>
+  That traceability is the answer to "why are we spending money on this?" — the question that ends most
+  security architecture programmes.
+</p>
+
+<div class="callout warn">
+  <span class="t">Do not oversell the formalism</span>
+  <p>
+    Very few organisations run full SABSA. If you claim deep SABSA practice you will be asked to describe
+    a business attribute profile you personally built. It is stronger to say you apply the thinking —
+    business-driven, traceable, risk-based — and that you know where the formal method fits, than to
+    overclaim and get unpicked.
+  </p>
+</div>
+
+<h2>The interview angle</h2>
+
+<div class="callout ok">
+  <span class="t">"How do you integrate security into enterprise architecture?"</span>
+  <p>
+    "By treating it as a parallel overlay rather than a gate at the end. In TOGAF terms, security
+    stakeholders and business attributes are identified in Phase A — SABSA's contextual layer — so that
+    security requirements are captured with all the others. Through B, C and D, security services get
+    mapped onto each architecture component, and by Phases G and H governance checks that what was built
+    still matches. The common failure is treating security as a Phase D concern: by then the choices that
+    created the risk are already locked in, and all you can do is compensate."
+  </p>
+</div>
+
+<div class="prevnext">
+  <a href="k8s-admission.html">← Kubernetes admission</a>
+  <a href="mcp-agent-auth.html">Next: AI agent authorisation →</a>
+</div>
+
+<footer class="site">
+  Part of a security architecture study set. SABSA is an open standard from the SABSA Institute; TOGAF is
+  from The Open Group.
+</footer>
+
+</div>
+
+<script src="assets/app.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const row = (id, c) => ($(id).className.baseVal !== undefined
+  ? ($(id).setAttribute('class', 'row ' + c))
+  : ($(id).className = 'row ' + c));
+const link = (id, on, late) => {
+  const e = $(id);
+  e.setAttribute('class', 'link' + (on ? ' draw' : '') + (late ? ' late' : ''));
+};
+const cost = (pct, label) => { $('cost').style.width = pct + '%'; $('costLbl').textContent = label; };
+
+const SIDES = ['s0', 's1', 's2', 's3', 's4', 's5'];
+const PHASES = ['t0', 't1', 't2', 't3', 't4', 't5'];
+const LINKS = ['k0', 'k1', 'k2', 'k3', 'k4', 'k5'];
+
+function reset() {
+  [...SIDES, ...PHASES].forEach((id) => row(id, ''));
+  [...LINKS, 'kLate'].forEach((id) => link(id, false));
+  cost(0, 'cost of changing a security decision');
+}
+
+const GOOD = [
+  { title: 'TOGAF sets out the phases',
+    body: 'The Architecture Development Method walks from vision through business, information systems and technology, then into planning and governance. This is the enterprise architecture process, with no security in it yet.',
+    apply: () => { PHASES.forEach((p) => row(p, 'on')); } },
+  { title: 'SABSA brings six layers',
+    body: 'Each layer is a different stakeholder\'s view of the same security architecture — from the business\'s view at the top to the service manager\'s at the bottom. Note they are ordered the same way the ADM is.',
+    apply: () => { PHASES.forEach((p) => row(p, '')); SIDES.forEach((s) => row(s, 'on')); } },
+  { title: 'Contextual runs with Phase A',
+    body: 'Right at Architecture Vision, you identify security stakeholders and elicit <strong>business attributes</strong> — confidential, available, auditable — with measurable targets. Security requirements enter with every other business requirement.',
+    apply: () => { row('s0', 'ok'); row('t0', 'ok'); link('k0', true); cost(8, 'a pencil line on a drawing — free to change'); } },
+  { title: 'Conceptual runs with Phase B',
+    body: 'As business architecture takes shape, so do the security policy, the trust model, and the domain boundaries. You are deciding who trusts whom before anyone has chosen a product.',
+    apply: () => { ['s0', 's1'].forEach((s) => row(s, 'ok')); ['t0', 't1'].forEach((t) => row(t, 'ok')); link('k0', true); link('k1', true); cost(18, 'still just design — cheap to revise'); } },
+  { title: 'Logical runs with Phase C',
+    body: 'Information systems architecture and SABSA\'s logical layer answer the same question from two angles: what services exist and how does information flow between them. Security services get mapped onto components here.',
+    apply: () => { ['s0', 's1', 's2'].forEach((s) => row(s, 'ok')); ['t0', 't1', 't2'].forEach((t) => row(t, 'ok')); [0, 1, 2].forEach((i) => link(LINKS[i], true)); cost(32, 'design is firming up'); } },
+  { title: 'Physical runs with Phase D',
+    body: 'Only <em>now</em> do mechanisms and technologies appear — because by this point they are implementing decisions already made, rather than substituting for them.',
+    apply: () => { ['s0', 's1', 's2', 's3'].forEach((s) => row(s, 'ok')); ['t0', 't1', 't2', 't3'].forEach((t) => row(t, 'ok')); [0, 1, 2, 3].forEach((i) => link(LINKS[i], true)); cost(50, 'technology chosen — changes now cost real money'); } },
+  { title: 'Component, then Operational',
+    body: 'Specific products and standards land with migration planning, and running the thing lands with implementation governance and change management. Governance in G and H checks that what was built still matches the attributes agreed in A.',
+    apply: () => { SIDES.forEach((s) => row(s, 'ok')); PHASES.forEach((t) => row(t, 'ok')); LINKS.forEach((k) => link(k, true)); cost(72, 'built and running — change means rework'); } },
+  { title: 'Traceable, end to end',
+    body: 'Every control at the bottom traces up to a business attribute at the top. That is the payoff — you can answer "why are we spending money on this?" without hand-waving, and you can delete controls that serve no attribute.',
+    apply: () => { SIDES.forEach((s) => row(s, 'ok')); PHASES.forEach((t) => row(t, 'ok')); LINKS.forEach((k) => link(k, true)); cost(72, 'every control traces to a named business attribute'); } },
+];
+
+const BAD = [
+  { title: 'The architecture proceeds without security',
+    body: 'Phases A and B run. Vision agreed, business architecture defined, stakeholders signed off. Nobody invited a security architect, because security is "a technology thing".',
+    apply: () => { ['t0', 't1'].forEach((t) => row(t, 'on')); SIDES.forEach((s) => row(s, 'dim')); cost(15, 'decisions being made — no security input'); } },
+  { title: 'Phase C locks in the application and data design',
+    body: 'Data models, integration patterns and application boundaries are now fixed. Where data lives, who it is shared with, and which systems trust each other — all decided.',
+    apply: () => { ['t0', 't1', 't2'].forEach((t) => row(t, 'on')); SIDES.forEach((s) => row(s, 'dim')); cost(38, 'trust boundaries now implicitly decided'); } },
+  { title: 'Phase D — and finally someone calls security',
+    body: 'The security architect arrives at the technology phase and is asked to "secure it". Only the <strong>physical</strong> layer is available to them — mechanisms and products. Everything above is already settled.',
+    apply: () => { ['t0', 't1', 't2'].forEach((t) => row(t, 'on')); row('t3', 'bad'); SIDES.forEach((s) => row(s, 'dim')); row('s3', 'bad'); link('kLate', true, true); cost(70, 'walls are up — only bolt-on controls remain'); } },
+  { title: 'What has already been lost',
+    body: 'The trust model was never designed, it just emerged. Data classification never happened, so nothing knows what it is protecting. Segmentation is impossible because everything already talks to everything. None of this is fixable with a product.',
+    apply: () => { ['t0', 't1', 't2'].forEach((t) => row(t, 'on')); row('t3', 'bad'); SIDES.forEach((s) => row(s, 'dim')); row('s3', 'bad'); link('kLate', true, true); cost(88, 'compensating controls only — the shape is fixed'); } },
+  { title: 'So you compensate, and call it defence in depth',
+    body: 'More monitoring, more agents, a WAF in front of the design flaw. It is not nothing — but you are paying operational cost forever for a decision that was free to change in Phase A. <strong>This is the most common failure in the field, and the one interviewers want you to name.</strong>',
+    apply: () => { ['t0', 't1', 't2'].forEach((t) => row(t, 'on')); row('t3', 'bad'); SIDES.forEach((s) => row(s, 'dim')); row('s3', 'bad'); link('kLate', true, true); cost(100, 'permanent operational cost for an avoidable design flaw'); } },
+];
+
+const SETS = [GOOD, BAD];
+const stepper = new Stepper({ steps: SETS[0], reset, delay: 2600 });
+
+document.querySelectorAll('#scenarios .sc').forEach((b) => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('#scenarios .sc').forEach((x) => x.classList.remove('on'));
+    b.classList.add('on');
+    stepper.load(SETS[+b.dataset.s]);
+  });
+});
+</script>
+</body>
+</html>

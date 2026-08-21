@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zero Trust vs the perimeter — Security Concepts</title>
+<meta name="description" content="Watch the same stolen credential play out against a perimeter network and a Zero Trust architecture, side by side.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<div class="topbar"><div class="topbar-in">
+  <a class="brand" href="index.html">← Security Concepts</a>
+  <div class="spacer"></div>
+  <nav>
+    <a href="iam.html">IAM</a>
+    <a href="zero-trust.html">Zero Trust</a>
+    <a href="stride.html">STRIDE</a>
+    <a href="tls-inspection.html">TLS</a>
+    <a href="rbac-abac.html">RBAC/ABAC</a>
+    <a href="k8s-admission.html">K8s</a>
+    <a href="sabsa-togaf.html">SABSA</a>
+    <a href="mcp-agent-auth.html">AI agents</a>
+  </nav>
+</div></div>
+
+<div class="wrap">
+
+<header class="page">
+  <div class="eyebrow">Concept 02 · Architecture</div>
+  <h1>Zero Trust, versus the perimeter</h1>
+  <p class="lede">
+    Zero Trust is not a product you buy, and it is not "we added MFA". It is a change in where the trust
+    decision happens. The clearest way to see it is to run the same attack against both models.
+  </p>
+</header>
+
+<div class="analogy">
+  <span class="tag">The analogy</span>
+  <p>
+    The old model is a <strong>castle with a moat</strong>. Getting across the drawbridge is hard, but
+    once you are in the courtyard nobody asks again. Every room is open to anyone standing inside. One
+    stolen uniform and the whole castle is yours.
+  </p>
+  <p>
+    Zero Trust is a <strong>hotel keycard</strong>. Reception verified you once, but the card is still
+    checked at every single door. It opens your room and the gym, not the room next door and not the
+    server cupboard. It stops working at checkout. And every tap — successful or not — is recorded.
+  </p>
+  <p>
+    Notice what is <em>not</em> in that analogy: a wall. Zero Trust does not make the front door
+    stronger. It makes being inside worth much less.
+  </p>
+</div>
+
+<div class="stage-wrap">
+  <div class="stage">
+    <div class="panes">
+      <div class="pane bad-frame">
+        <h4>Perimeter — trust the network</h4>
+        <div id="pA">
+          <div class="node dim" data-n="0" style="width:100%;margin-bottom:8px"><div class="nl">VPN gateway</div><div class="ns">authenticates once</div></div>
+          <div class="node dim" data-n="1" style="width:100%;margin-bottom:8px"><div class="nl">Jump host</div><div class="ns">flat internal network</div></div>
+          <div class="node dim" data-n="2" style="width:100%;margin-bottom:8px"><div class="nl">HR database</div><div class="ns">no further check</div></div>
+          <div class="node dim" data-n="3" style="width:100%"><div class="nl">Payment system</div><div class="ns">no further check</div></div>
+        </div>
+      </div>
+      <div class="pane ok-frame">
+        <h4>Zero Trust — trust nothing implicitly</h4>
+        <div id="pB">
+          <div class="node dim" data-n="0" style="width:100%;margin-bottom:8px"><div class="nl">Access broker</div><div class="ns">identity + device posture</div></div>
+          <div class="node dim" data-n="1" style="width:100%;margin-bottom:8px"><div class="nl">Entitled app</div><div class="ns">the one app this user needs</div></div>
+          <div class="node dim" data-n="2" style="width:100%;margin-bottom:8px"><div class="nl">HR database</div><div class="ns">re-checked per connection</div></div>
+          <div class="node dim" data-n="3" style="width:100%"><div class="nl">Payment system</div><div class="ns">re-checked per connection</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="btn primary" id="bPlay">Play</button>
+    <button class="btn" id="bPrev">Back</button>
+    <button class="btn" id="bNext">Step</button>
+    <button class="btn" id="bReset">Reset</button>
+    <div class="dots" id="dots"></div>
+  </div>
+
+  <div class="caption">
+    <div class="step-title" id="stepTitle">Ready</div>
+    <div class="step-body" id="stepBody"></div>
+  </div>
+</div>
+
+<p class="muted">Same attacker, same stolen password, two architectures.</p>
+
+<h2>What is actually happening</h2>
+
+<p>
+  In the perimeter model the network location <em>is</em> the authorisation. Being on the LAN or through
+  the VPN means you are trusted, so the attacker's stolen credential buys them everything reachable from
+  there. Lateral movement is not an exploit — it is the network working as designed.
+</p>
+<p>
+  Zero Trust moves the decision to a <strong>policy enforcement point</strong> that sits in front of each
+  resource and evaluates every request on its own merits: who is the identity, what is the device's
+  posture, what are they asking for, does the context look normal. Nothing is granted because of where
+  the packet came from.
+</p>
+
+<h3>The pillars, and the one everybody skips</h3>
+<table>
+  <thead><tr><th>Pillar</th><th>The question it answers</th></tr></thead>
+  <tbody>
+    <tr><td>Identity</td><td>Who is this, and how strongly do we know?</td></tr>
+    <tr><td>Device</td><td>Is the endpoint managed, patched and healthy?</td></tr>
+    <tr><td>Network</td><td>Is east-west traffic segmented, or flat?</td></tr>
+    <tr><td>Application &amp; workload</td><td>Do services authenticate to each other, or just trust the subnet?</td></tr>
+    <tr><td>Data</td><td>Is it classified, and does the control follow the data?</td></tr>
+    <tr><td>Visibility &amp; analytics</td><td>Would we see the denied lateral attempt at all?</td></tr>
+    <tr><td>Automation &amp; orchestration</td><td>Can policy change faster than an attacker moves?</td></tr>
+  </tbody>
+</table>
+
+<div class="callout warn">
+  <span class="t">The skipped pillar is almost always data</span>
+  <p>
+    Most programmes do identity, buy a ZTNA product, declare victory, and never classify the data. You
+    end up with beautifully brokered access to a share nobody can describe the contents of. If you are
+    asked to critique a Zero Trust rollout, this is the gap to name.
+  </p>
+</div>
+
+<h3>How you would actually roll it out</h3>
+<p>
+  Nobody does this as a big bang, and saying you would is a red flag in an interview. The defensible
+  sequence:
+</p>
+<table>
+  <thead><tr><th>Phase</th><th>Move</th><th>Why here</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>Strong identity everywhere — MFA, conditional access, kill legacy auth</td><td>Every later phase depends on trustworthy identity signals.</td></tr>
+    <tr><td>2</td><td>Inventory: users, devices, applications, data flows</td><td>You cannot write policy for things you cannot enumerate.</td></tr>
+    <tr><td>3</td><td>Replace VPN with brokered access for one or two apps</td><td>Proves the model on a small blast radius, builds political capital.</td></tr>
+    <tr><td>4</td><td>Micro-segmentation of the crown jewels first</td><td>Cuts lateral movement where it hurts most, not everywhere at once.</td></tr>
+    <tr><td>5</td><td>Continuous verification and posture-based policy</td><td>Only meaningful once telemetry from phases 1–4 exists.</td></tr>
+  </tbody>
+</table>
+
+<div class="callout info">
+  <span class="t">How you measure it</span>
+  <p>
+    Percentage of applications behind the broker rather than the VPN. Number of flat east-west paths to
+    tier-1 systems. Time to revoke access on termination. Mean blast radius of a compromised credential,
+    measured by what a red team can reach. Vague answers here — "improved security posture" — read as
+    someone who has only read the marketing.
+  </p>
+</div>
+
+<h2>The interview angle</h2>
+
+<div class="callout ok">
+  <span class="t">"Is Zero Trust just a buzzword?"</span>
+  <p>
+    "The label is oversold, the architectural change underneath is real. It is the removal of implicit
+    trust based on network position. Concretely: the authorisation decision moves from the perimeter to a
+    policy enforcement point in front of each resource, and it is re-evaluated per request using identity
+    and device posture rather than source IP. What makes it hard is not the technology — it is that you
+    need an accurate inventory of applications and data flows first, and most organisations do not
+    have one."
+  </p>
+</div>
+
+<div class="callout bad">
+  <span class="t">Traps</span>
+  <p>
+    Do not describe a vendor product as the architecture. Do not say "trust no one, verify everything"
+    and stop — that is a slogan, and the follow-up will be "so how would you phase it?" Do not forget
+    that Zero Trust still needs somewhere to fail safe: if the policy engine is down, what happens?
+  </p>
+</div>
+
+<div class="prevnext">
+  <a href="iam.html">← IAM policy evaluation</a>
+  <a href="stride.html">Next: STRIDE →</a>
+</div>
+
+<footer class="site">
+  Part of a security architecture study set. See NIST SP 800-207 for the formal reference architecture.
+</footer>
+
+</div>
+
+<script src="assets/app.js"></script>
+<script>
+const A = [...document.querySelectorAll('#pA .node')];
+const B = [...document.querySelectorAll('#pB .node')];
+
+function set(list, i, cls) { if (list[i]) list[i].className = 'node ' + cls; }
+function reset() {
+  A.forEach((n) => (n.className = 'node dim'));
+  B.forEach((n) => (n.className = 'node dim'));
+}
+
+const steps = [
+  {
+    title: 'The attacker gets a valid credential',
+    body: 'A finance user is phished. No exploit, no malware — just a working username and password. Both architectures now face an attacker who looks exactly like a legitimate employee.',
+    apply: () => { set(A, 0, 'on'); set(B, 0, 'on'); },
+  },
+  {
+    title: 'First authentication',
+    body: 'The VPN checks the password and lets them onto the network. The Zero Trust broker also accepts the password — but it additionally checks device posture, and grants access to <strong>only the one application</strong> this identity is entitled to.',
+    apply: () => { set(A, 0, 'bad'); set(A, 1, 'on'); set(B, 0, 'ok'); set(B, 1, 'on'); },
+  },
+  {
+    title: 'Inside — and this is where they diverge',
+    body: 'On the perimeter side the attacker is now on a flat internal network and is <em>trusted by default</em>. On the Zero Trust side they hold a scoped session for one app and nothing else.',
+    apply: () => { set(A, 0, 'bad'); set(A, 1, 'bad'); set(B, 0, 'ok'); set(B, 1, 'ok'); },
+  },
+  {
+    title: 'Lateral move to the HR database',
+    body: 'Perimeter: the database trusts the internal network, so no further check happens and the attacker reads it. Zero Trust: the connection hits a policy check, the identity is not entitled to HR, and it is <strong>denied and logged</strong>.',
+    apply: () => { set(A, 0, 'bad'); set(A, 1, 'bad'); set(A, 2, 'bad'); set(B, 0, 'ok'); set(B, 1, 'ok'); set(B, 2, 'ok'); },
+  },
+  {
+    title: 'Reaching for the payment system',
+    body: 'Perimeter: same story again — nothing re-checks, so the attacker walks in. Zero Trust: denied again, and by now the repeated denials from one identity are an alert rather than silence.',
+    apply: () => { A.forEach((_, i) => set(A, i, 'bad')); B.forEach((_, i) => set(B, i, 'ok')); },
+  },
+  {
+    title: 'Blast radius — the whole point',
+    body: 'One phished password cost the perimeter network <strong>four systems</strong> and an undetected intrusion. It cost the Zero Trust network <strong>one application</strong> and generated a detection. Zero Trust did not stop the phish. It made the phish nearly worthless.',
+    apply: () => { A.forEach((_, i) => set(A, i, 'bad')); B.forEach((_, i) => set(B, i, 'ok')); set(B, 1, 'bad'); },
+  },
+];
+
+new Stepper({ steps, reset, delay: 2400 });
+</script>
+</body>
+</html>
